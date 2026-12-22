@@ -93,3 +93,19 @@ jobs:
             > "$(brew --repository zfleeman/test)/Formula/ff4d.rb"
           brew install zfleeman/test/ff4d
           brew test zfleeman/test/ff4d
+
+      # Downloads come from a small web server here, because this version isn't on GitHub
+      - name: Install it with install.ps1 (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $script = (Get-Content dist/install.ps1 -Raw).Replace("https://github.com/zfleeman/ffmpeg4discord/releases/download/v0.0.0", "http://localhost:8000")
+          Set-Content dist/install.ps1 $script
+          Start-Process python "-m http.server 8000 --directory dist"
+          Start-Sleep 3
+          powershell -c "irm http://localhost:8000/install.ps1 | iex"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # A new terminal would get its PATH from here
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+          if ((ff4d --version) -ne "ff4d v0.0.0") { exit 1 }
+          ffmpeg -version
+          ffprobe -version

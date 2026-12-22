@@ -7,13 +7,21 @@ It runs FFmpeg for you, including the 2-pass encoding workflow, and has options 
 
 ## Installation
 
-| System | Command |
-|---|---|
-| Windows | `winget install zfleeman.ff4d` |
-| macOS | `brew install zfleeman/tap/ff4d` |
-| Linux | `brew install zfleeman/tap/ff4d`, or see below |
+**Windows:** run this in PowerShell or Command Prompt. To update `ff4d` later, run it again.
 
-These install FFmpeg along with `ff4d`. Open a new terminal window afterward, and check that it worked with `ff4d --version`.
+```
+powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"
+```
+
+**macOS or Linux:** install it with [Homebrew](https://brew.sh).
+
+```
+brew install zfleeman/tap/ff4d
+```
+
+Both commands install FFmpeg too, if you don't have it. Open a new terminal window afterward, and check that it worked with `ff4d --version`.
+
+The Windows command runs [a short script](packaging/install.ps1) that puts `ff4d` in `%LOCALAPPDATA%\Programs\ff4d` and adds that folder to your PATH. To uninstall it, delete the folder.
 
 You can also download `ff4d` from the [releases page](https://github.com/zfleeman/ffmpeg4discord/releases/latest). It's a single file, so put it in any folder on your PATH. If you do it this way, you need to [install FFmpeg](https://ffmpeg.org/download.html) yourself. Go users can run `go install github.com/zfleeman/ffmpeg4discord/cmd/ff4d@latest`.
 
@@ -269,6 +277,10 @@ gofmt -l . && go vet ./...                                # what CI checks
 ```
 
 The tests compare `ff4d`'s FFmpeg commands with the ones saved in `cmd/ff4d/testdata/baseline`, which came from the last Python version. If you change a command on purpose, update those files too.
+
+## Privacy
+
+`ff4d` runs on your computer and never uploads your videos. [PRIVACY.md](PRIVACY.md) lists the few times it uses the internet.
 
 ## Thanks!
 
