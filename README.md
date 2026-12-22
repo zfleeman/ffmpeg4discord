@@ -23,7 +23,7 @@ You can also download `ff4d` from the [releases page](https://github.com/zfleema
 
 `ff4d` used to be a Python package. It's now a single program that doesn't need Python, and a few things changed:
 
-- **Uninstall the old one first** with `pip uninstall ffmpeg4discord`. Both are named `ff4d`, so your terminal might keep running the old one.
+- **Uninstall the old one first** with `pip uninstall ffmpeg4discord`, or `uv tool uninstall ffmpeg4discord` if you installed it with uv. Both versions are named `ff4d`, so your terminal might keep running the old one. If `ff4d --version` still shows an old version, run `where.exe ff4d` on Windows or `which -a ff4d` on macOS and Linux to find the other copies.
 - **Flags go before the video:** `ff4d -s 10 clip.mp4`, not `ff4d clip.mp4 -s 10`. If you forget, `ff4d` shows you the right order.
 - **Turn off a yes/no flag with `=false`:** `--amix=false`, not `--no-amix`.
 - **The default config file has a new name and location.** See [JSON Configuration](#json-configuration).
