@@ -3,11 +3,14 @@
 /*
 !/.gitignore
 !/.github/
+!/cmd/
 !/ffmpeg4discord/
 !/tests/
 !/LICENSE
 !/README.md
 !/docs/
+!/go.mod
+!/go.sum
 !/pyproject.toml
 !/uv.lock
 
