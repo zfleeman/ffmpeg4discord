@@ -351,8 +351,9 @@ func TestOutputCannotBeTheVideoItself(t *testing.T) {
 	}
 }
 
-// TestRealEncode runs the real ffmpeg on two seconds of test video. `go test -short` skips it.
-func TestRealEncode(t *testing.T) {
+// makeVideo makes three seconds of test video with the real ffmpeg. `go test -short` skips the tests that need it.
+func makeVideo(t *testing.T) string {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping real encodes with -short")
 	}
@@ -372,7 +373,12 @@ func TestRealEncode(t *testing.T) {
 	if output, err := makeSource.CombinedOutput(); err != nil {
 		t.Fatalf("couldn't make the test video: %v\n%s", err, output)
 	}
+	return source
+}
 
+// TestRealEncode runs the real ffmpeg on two seconds of the test video.
+func TestRealEncode(t *testing.T) {
+	source := makeVideo(t)
 	for _, codecName := range []string{"x264", "x265", "vp9"} {
 		t.Run(codecName, func(t *testing.T) {
 			t.Parallel()
