@@ -75,6 +75,7 @@ func TestBadCommandLines(t *testing.T) {
 		"--sise 10 clip.mp4":                    "-sise",
 		"--astreams 0,-1 clip.mp4":              "starting at 0",
 		"-c mpeg2 clip.mp4":                     "isn't available on this computer",
+		"--config a.json --no-config clip.mp4":  "can't be used together",
 		"-c " + otherSystemsCodec + " clip.mp4": "isn't available on this computer",
 	} {
 		_, err := parseFlags(strings.Fields(args), "")
@@ -159,19 +160,33 @@ func TestConfigFile(t *testing.T) {
 
 func TestBadConfigFiles(t *testing.T) {
 	for text, want := range map[string]string{
-		`{"framrate": 30}`:           `did you mean "framerate"?`,
-		`{"target_size": 30}`:        `did you mean "target_filesize"?`,
-		`{"zzz": 1}`:                 `unknown setting "zzz"`,
-		`{"s": 10}`:                  `unknown setting "s"`,
-		`{"config": "other.json"}`:   `unknown setting "config"`,
-		`{"target_filesize": "ten"}`: `target_filesize can't be "ten"`,
-		`{"amix": "yes"}`:            `amix can't be "yes"`,
-		`{"codec": "mpeg2"}`:         `"mpeg2" isn't available`,
-		`{"target_filesize": 10,}`:   "isn't valid JSON",
+		`{"framrate": 30}`:            `did you mean "framerate"?`,
+		`{"target_size": 30}`:         `did you mean "target_filesize"?`,
+		`{"zzz": 1}`:                  `unknown setting "zzz"`,
+		`{"s": 10}`:                   `unknown setting "s"`,
+		`{"config": "other.json"}`:    `unknown setting "config"`,
+		`{"target_filesize": "ten"}`:  `target_filesize can't be "ten"`,
+		`{"amix": "yes"}`:             `amix can't be "yes"`,
+		`{"codec": "mpeg2"}`:          `"mpeg2" isn't available`,
+		`{"target_filesize": 10,}`:    "isn't valid JSON",
+		`{"output": 123}`:             `output can't be "123": put the file or folder name in quotes`,
+		`{"output": ["a", "b"]}`:      "not a list",
+		`{"output": {"folder": "a"}}`: "not a group",
+		`{"astreams": [[0]]}`:         "starting at 0",
+		// Both problems, in the same order every time
+		`{"zzz": 1, "amix": "yes"}`: "amix can't be \"yes\": parse error\n",
 	} {
 		_, err := parseFlags([]string{"--config", writeConfig(t, text), "clip.mp4"}, "")
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got error %v, want it to include %q", text, err, want)
+		}
+	}
+	for text, want := range map[string][]int{
+		`{"astreams": [2, 0]}`: {2, 0}, `{"astreams": ["1 ", " 0"]}`: {1, 0}, `{"astreams": 1}`: {1}, `{"astreams": []}`: nil,
+	} {
+		o, err := parseFlags([]string{"--config", writeConfig(t, text), "clip.mp4"}, "")
+		if err != nil || !reflect.DeepEqual(o.tracks, want) {
+			t.Errorf("%s: got tracks %v and error %v, want %v", text, o.tracks, err, want)
 		}
 	}
 	if _, err := parseFlags([]string{"--config", "missing.json", "clip.mp4"}, ""); !errors.Is(err, os.ErrNotExist) {

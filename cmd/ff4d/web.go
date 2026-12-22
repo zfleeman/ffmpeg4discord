@@ -148,19 +148,22 @@ func (ui *webUI) startEncode(w http.ResponseWriter, r *http.Request) {
 		values.MixMode, values.Tracks = ui.defaults.MixMode, ui.defaults.Tracks
 	}
 	s, problems := values.settings(ui.video)
-	var p *plan
-	if len(problems) == 0 {
-		if p, err = newPlan(ui.video, s); err != nil {
-			problems = []string{errorForPage(err)}
+	p, err := newPlan(ui.video, s)
+	if err != nil {
+		for _, problem := range splitErrors(err) {
+			problems = append(problems, errorForPage(problem))
 		}
-	}
-	if len(problems) > 0 {
-		ui.render(w, http.StatusBadRequest, pageData{Values: values, Errors: problems})
-		return
 	}
 
 	ui.mu.Lock()
-	if ui.job.running() {
+	running := ui.job.running()
+	if len(problems) > 0 {
+		ui.mu.Unlock()
+		// Another tab can have an encode going, so keep showing its progress
+		ui.render(w, http.StatusBadRequest, pageData{Values: values, Encoding: running, Errors: problems})
+		return
+	}
+	if running {
 		ui.mu.Unlock()
 		ui.render(w, http.StatusConflict, pageData{Values: values, Encoding: true,
 			Errors: []string{"An encode is already running. Wait for it to finish, then try again."}})
@@ -339,29 +342,31 @@ func readForm(r *http.Request) (formValues, error) {
 	return values, nil
 }
 
-// settings turns the form into the settings for newPlan. It only checks that the numbers are numbers, because newPlan checks the
-// rest. It returns every problem, so the user can fix them all at once.
+// settings turns the form into the settings for newPlan. It returns the problems that newPlan can't see, like letters
+// where a number belongs. A bad number is replaced with standIn, so newPlan can check the rest without repeating it.
 func (f formValues) settings(v *video) (settings, []string) {
 	var problems []string
-	number := func(name, text string) float64 {
+	number := func(name, text string, standIn float64) float64 {
 		value, err := parseNumber(text)
 		if err != nil || value <= 0 {
 			problems = append(problems, fmt.Sprintf("The %s must be a number above 0.", name))
+			return standIn
 		}
 		return value
 	}
 	s := settings{
-		targetMiB: number("File Size", f.Target), from: f.Start, to: f.End, output: f.Output, codec: f.Codec,
+		targetMiB: number("File Size", f.Target, v.sizeMiB), from: f.Start, to: f.End, output: f.Output, codec: f.Codec,
 		crop: f.Crop, resolution: f.Resolution,
 		noAudio: !f.Audio, mix: f.MixMode != "off", mixNormalize: f.MixMode == "mix_normalize", verbose: f.Verbose,
 	}
 	if f.AudioKbps != "" { // blank means the video's own bitrate
-		s.audioKbps = number("Audio Bitrate", f.AudioKbps)
+		s.audioKbps = number("Audio Bitrate", f.AudioKbps, 1)
 	}
 	if f.FrameRate != "" {
 		var err error
 		if s.frameRate, err = strconv.Atoi(f.FrameRate); err != nil || s.frameRate <= 0 {
 			problems = append(problems, "The Frame Rate must be a whole number above 0, e.g. 30, or blank to keep the original.")
+			s.frameRate = 0
 		}
 	}
 	// The page only has a checkbox for each track when there's more than one

@@ -173,51 +173,56 @@ type pass struct {
 	args []string
 }
 
-// newPlan checks the settings against the video and works out everything that stays the same between retries.
+// newPlan checks the settings against the video and works out everything that stays the same between retries. Its error
+// has every problem it found, so the user can fix them all at once. splitErrors separates them.
 func newPlan(v *video, s settings) (*plan, error) {
-	if s.targetMiB > v.sizeMiB {
-		return nil, fmt.Errorf("the target size (%.2f MiB) is larger than the video (%.2f MiB)\n"+
-			"ff4d counts in MiB (1,048,576 bytes), and macOS Finder shows MB (1,000,000 bytes), so the numbers may differ",
-			s.targetMiB, v.sizeMiB)
-	}
-	if s.frameRate < 0 || s.audioKbps < 0 {
-		return nil, errors.New("the frame rate (-f) and audio bitrate (-a) can't be negative")
-	}
 	p := &plan{video: v, settings: s}
-
-	var err error
-	if p.codec, err = findCodec(s.codec); err != nil {
-		return nil, err
-	}
-	if p.clip, err = s.clip(v); err != nil {
-		return nil, err
-	}
 	if s.filenameTimes && !fileNameTimes.MatchString(filepath.Base(v.path)) {
 		p.warn("The file name doesn't start with a time like 000120, so ff4d is using the whole video.")
 	}
-	if err := p.checkTracks(); err != nil {
-		return nil, err
-	}
-	if p.videoFilter, err = p.buildVideoFilter(); err != nil {
-		return nil, err
-	}
-	p.audioFilter = p.buildAudioFilter()
 	if s.frameRate > v.fps {
 		p.warn("The frame rate you asked for (%d) is higher than the video's (%d), so ff4d is keeping %d.",
 			s.frameRate, v.fps, v.fps)
 	}
-	if err := p.chooseOutput(); err != nil {
+
+	var codecErr, clipErr, filterErr error
+	p.codec, codecErr = findCodec(s.codec)
+	p.clip, clipErr = s.clip(v)
+	p.videoFilter, filterErr = p.buildVideoFilter()
+	// Join skips the ones that are nil, and returns nil when they all are
+	err := errors.Join(s.checkNumbers(v), codecErr, clipErr, p.checkTracks(), filterErr, p.chooseOutput())
+	if err != nil {
 		return nil, err
 	}
-	if original, err := os.Stat(v.path); err == nil {
-		if output, err := os.Stat(p.output); err == nil && os.SameFile(original, output) {
-			return nil, errors.New("the output (-o) is the video itself: pick another name, so the original isn't lost")
-		}
-	}
+
+	p.audioFilter = p.buildAudioFilter()
+	// This needs the clip's length and the audio, so it has to wait until those are right
 	if _, err := p.videoBitrate(s.targetMiB); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// checkNumbers rejects sizes and rates that can't work. "nan" counts as a number to Go's flags, but comparing anything
+// with it is false, so !(x > 0) catches it and x <= 0 wouldn't.
+func (s settings) checkNumbers(v *video) error {
+	var problems []error
+	if !(s.targetMiB > 0) {
+		problems = append(problems, errors.New("the target size (-s) must be a number above 0"))
+	}
+	if s.targetMiB > v.sizeMiB {
+		problems = append(problems, fmt.Errorf("the target size (%.2f MiB) is larger than the video (%.2f MiB)\n"+
+			"ff4d counts in MiB (1,048,576 bytes), and macOS Finder shows MB (1,000,000 bytes), so the numbers may differ",
+			s.targetMiB, v.sizeMiB))
+	}
+	if !(s.audioKbps >= 0) {
+		problems = append(problems, errors.New(
+			"the audio bitrate (-a) must be a number, e.g. 96, or 0 for the video's own bitrate"))
+	}
+	if s.frameRate < 0 {
+		problems = append(problems, errors.New("the frame rate (-f) can't be negative"))
+	}
+	return errors.Join(problems...)
 }
 
 func (p *plan) warn(format string, args ...any) {
@@ -279,27 +284,29 @@ func (p *plan) checkTracks() error {
 // work on. It returns "" when the video doesn't need any filters.
 func (p *plan) buildVideoFilter() (string, error) {
 	var filters []string
+	var problems []error
 	v, s := p.video, p.settings
 	width, height := v.width, v.height
 
 	if s.crop != "" {
 		crop, err := parseCrop(s.crop)
-		if err != nil {
-			return "", err
-		}
-		// ffmpeg doesn't fail here. It quietly moves the crop inside the frame, which isn't what was asked for.
-		if crop.x+crop.width > width || crop.y+crop.height > height {
-			return "", fmt.Errorf("the crop (-x) %s goes past the edge of the %dx%d video: keep x offset + width at "+
+		// ffmpeg wouldn't fail here. It quietly moves the crop inside the frame, which isn't what was asked for.
+		if err == nil && (crop.x+crop.width > width || crop.y+crop.height > height) {
+			err = fmt.Errorf("the crop (-x) %s goes past the edge of the %dx%d video: keep x offset + width at "+
 				"most %d and y offset + height at most %d", s.crop, width, height, width, height)
 		}
-		filters = append(filters, fmt.Sprintf("crop=%d:%d:%d:%d", crop.width, crop.height, crop.x, crop.y))
-		width, height = crop.width, crop.height
+		if err != nil {
+			problems = append(problems, err)
+		} else {
+			filters = append(filters, fmt.Sprintf("crop=%d:%d:%d:%d", crop.width, crop.height, crop.x, crop.y))
+			width, height = crop.width, crop.height
+		}
 	}
 
 	if s.resolution != "" {
 		newWidth, newHeight, err := parseResolution(s.resolution, height)
 		if err != nil {
-			return "", err
+			problems = append(problems, err)
 		}
 		filters = append(filters, fmt.Sprintf("scale=%d:%d", newWidth, newHeight))
 		// Comparing width/height as fractions would compare rounded numbers, so multiply across instead
@@ -308,6 +315,9 @@ func (p *plan) buildVideoFilter() (string, error) {
 				s.resolution, width, height)
 		}
 		width, height = newWidth, newHeight
+	}
+	if len(problems) > 0 {
+		return "", errors.Join(problems...)
 	}
 
 	// Without a crop or resolution, the size is the video's own, which its encoder already accepted.
@@ -396,6 +406,11 @@ func (p *plan) chooseOutput() error {
 	if old := filepath.Ext(output); old != extension {
 		output = strings.TrimSuffix(output, old) + extension
 		p.warn("%s videos need a %s file, so ff4d is saving to %s.", p.codec.name, extension, filepath.Base(output))
+	}
+	if original, err := os.Stat(p.video.path); err == nil {
+		if existing, err := os.Stat(output); err == nil && os.SameFile(original, existing) {
+			return errors.New("the output (-o) is the video itself: pick another name, so the original isn't lost")
+		}
 	}
 	p.output = output
 	return nil

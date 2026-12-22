@@ -32,8 +32,14 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      # The quotes are for PowerShell, which would split the name at the dot
       - name: go test
-        run: go test ./...
+        run: go test "-coverprofile=coverage.out" ./...
+
+      # Only checked on Linux, because each system skips the code that's for the others
+      - name: Tests have to run at least 90% of the code
+        if: runner.os == 'Linux'
+        run: go tool cover -func=coverage.out | awk '/^total:/ { print; exit ($3 + 0 < 90) }'
 
   # Builds the release files without publishing them, then tries them
   package:

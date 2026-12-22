@@ -31,7 +31,11 @@ func TestCheckForUpdate(t *testing.T) {
 			defer server.Close()
 
 			found := checkForUpdate(server.URL, test.current)
-			<-answered
+			select {
+			case <-answered:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the update check never asked for the latest release")
+			}
 			select {
 			case got := <-found:
 				if got != test.want {

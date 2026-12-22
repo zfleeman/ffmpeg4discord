@@ -273,8 +273,10 @@ You need [Go](https://go.dev/dl/) and FFmpeg. All of the code is in `cmd/ff4d`.
 go run ./cmd/ff4d -s 10 --from 0:05 --to 0:15 clip.mp4    # try a change
 go test ./...                                             # run the tests, including a few short encodes
 go test -short ./...                                      # skip the encodes
-gofmt -l . && go vet ./...                                # what CI checks
+gofmt -l . && go vet ./...                                # check the style and common mistakes
 ```
+
+CI runs all of these, and fails if the tests run less than 90% of the code. `go test -cover ./...` shows the number.
 
 The tests compare `ff4d`'s FFmpeg commands with the ones saved in `cmd/ff4d/testdata/baseline`, which came from the last Python version. If you change a command on purpose, update those files too.
 
