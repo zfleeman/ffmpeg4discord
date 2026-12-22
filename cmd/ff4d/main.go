@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -48,6 +49,9 @@ func defaultDeps() appDeps {
 }
 
 func main() {
+	// Keep CLI warnings clean without date/time prefixes.
+	log.SetFlags(0)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

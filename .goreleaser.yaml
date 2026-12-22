@@ -35,6 +35,26 @@ archives:
       - LICENSE
       - README.md
 
+# Build native .deb and .rpm packages for Linux users with ffmpeg declared as a dependency.
+nfpms:
+  - id: ff4d-linux
+    package_name: ff4d
+    vendor: zfleeman
+    homepage: https://github.com/zfleeman/ffmpeg4discord
+    maintainer: Zach Fleeman <zfleeman@gmail.com>
+    description: Compress videos to a target file size for Discord with FFmpeg
+    license: GPL-3.0-or-later
+    formats:
+      - deb
+      - rpm
+    dependencies:
+      - ffmpeg
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/ff4d/LICENSE
+      - src: README.md
+        dst: /usr/share/doc/ff4d/README.md
+
 checksum:
   name_template: "checksums.txt"
 
@@ -45,7 +65,7 @@ changelog:
       - "^docs:"
       - "^test:"
 
-# Package manager targets can be enabled once tap/bucket repositories are created:
+# Package manager targets to enable once tap / winget publishing is configured:
 #
 # brews:
 #   - repository:
@@ -67,13 +87,3 @@ changelog:
 #     short_description: Compress videos to a target file size for Discord with FFmpeg
 #     dependencies:
 #       - package_identifier: Gyan.FFmpeg
-#
-# scoops:
-#   - repository:
-#       owner: zfleeman
-#       name: scoop-bucket
-#     homepage: https://github.com/zfleeman/ffmpeg4discord
-#     description: Compress videos to a target file size for Discord with FFmpeg
-#     license: GPL-3.0-or-later
-#     depends:
-#       - ffmpeg

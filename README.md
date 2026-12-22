@@ -6,9 +6,13 @@
 
 `ff4d` ships as a single self-contained binary with no Python runtime required.
 
-### Download a prebuilt binary
+### Download a prebuilt binary or package
 
-Download the latest archive for Windows, macOS, or Linux from the [GitHub Releases](https://github.com/zfleeman/ffmpeg4discord/releases/latest) page, extract `ff4d` (or `ff4d.exe`), and place it in a folder on your `PATH`.
+Download the latest release for Windows, macOS, or Linux from the [GitHub Releases](https://github.com/zfleeman/ffmpeg4discord/releases/latest) page:
+
+- **macOS:** extract the `.tar.gz` and place `ff4d` on your `PATH` (Homebrew formula support is planned, which will also install `ffmpeg` automatically).
+- **Windows:** extract the `.zip` and place `ff4d.exe` on your `PATH` (winget support is planned, which will also install `ffmpeg` automatically).
+- **Linux:** install the `.deb` (`sudo apt install ./ff4d_*.deb`) or `.rpm` (`sudo dnf install ./ff4d_*.rpm`) package from GitHub Releases—both declare `ffmpeg` as a dependency—or extract the `.tar.gz` binary into `~/.local/bin`.
 
 ### Build from source (requires Go 1.27+)
 
@@ -21,8 +25,8 @@ go install github.com/zfleeman/ffmpeg4discord/cmd/ff4d@latest
 `ff4d` requires `ffmpeg` and `ffprobe` on your `PATH`.
 
 - **macOS (Homebrew):** `brew install ffmpeg`
-- **Windows (winget):** `winget install Gyan.FFmpeg` (or `scoop install ffmpeg`)
-- **Linux:** install `ffmpeg` from your distribution's package manager (e.g. `sudo apt install ffmpeg`, `sudo dnf install ffmpeg`)
+- **Windows (winget):** `winget install Gyan.FFmpeg`
+- **Linux:** installed automatically with the `.deb`/`.rpm` packages, or via your distro's package manager (e.g. `sudo apt install ffmpeg`, `sudo dnf install ffmpeg`)
 
 > **NOTE:** This tool relies on the external `ffmpeg` binary, and updates to FFmpeg can occasionally change flag behavior; please open an issue if you run into trouble.
 
