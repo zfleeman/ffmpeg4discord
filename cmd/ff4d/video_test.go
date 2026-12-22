@@ -21,14 +21,14 @@ func TestParseProbe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Width != 1920 || v.Height != 1080 || v.FPS != 60 {
-		t.Errorf("got %dx%d at %d fps, want 1920x1080 at 60 from the first video stream, not the cover art", v.Width, v.Height, v.FPS)
+	if v.width != 1920 || v.height != 1080 || v.fps != 60 {
+		t.Errorf("got %dx%d at %d fps, want 1920x1080 at 60 from the first video stream, not the cover art", v.width, v.height, v.fps)
 	}
-	if v.Duration.Round(time.Microsecond) != 90316567*time.Microsecond || v.SizeMiB != 10 {
-		t.Errorf("got %s and %g MiB, want 1m30.316567s and 10 MiB", v.Duration, v.SizeMiB)
+	if v.duration.Round(time.Microsecond) != 90316567*time.Microsecond || v.sizeMiB != 10 {
+		t.Errorf("got %s and %g MiB, want 1m30.316567s and 10 MiB", v.duration, v.sizeMiB)
 	}
-	if len(v.Audio) != 2 || v.Audio[0].Title != "Game" || v.Audio[0].Kbps != 196.897 || v.Audio[1].Kbps != 0 {
-		t.Errorf("unexpected audio tracks %+v", v.Audio)
+	if len(v.audio) != 2 || v.audio[0].Title != "Game" || v.audio[0].Kbps != 196.897 || v.audio[1].Kbps != 0 {
+		t.Errorf("unexpected audio tracks %+v", v.audio)
 	}
 }
 
@@ -89,12 +89,12 @@ func TestMajorVersion(t *testing.T) {
 	for version, want := range map[string]int{
 		"9.0.1": 9, "n7.1": 7, "4.4.2-0ubuntu0.22.04.1": 4, "10.0": 10, "9.0.1-essentials_build-www.gyan.dev": 9, "8": 8,
 	} {
-		if got, ok := (FFmpegBuild{Version: version}).MajorVersion(); !ok || got != want {
+		if got, ok := (ffmpegBuild{version: version}).majorVersion(); !ok || got != want {
 			t.Errorf("%q: got %d, %v, want %d", version, got, ok, want)
 		}
 	}
 	for _, nightly := range []string{"N-119043-g1234567", "2026-12-01-git-0fdb5829e3-full_build", ""} {
-		if major, ok := (FFmpegBuild{Version: nightly}).MajorVersion(); ok {
+		if major, ok := (ffmpegBuild{version: nightly}).majorVersion(); ok {
 			t.Errorf("%q: got version %d, want none", nightly, major)
 		}
 	}

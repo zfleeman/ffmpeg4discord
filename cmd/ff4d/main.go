@@ -42,7 +42,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%w\n\nRun ff4d -h to see every flag", err)
 	}
-	if o.Version {
+	if o.version {
 		fmt.Println("ff4d", currentVersion())
 		return nil
 	}
@@ -57,25 +57,25 @@ func run(ctx context.Context, args []string) error {
 		}
 	}()
 
-	if o.Config != "" {
-		status("Using the settings in %s", o.Config)
+	if o.config != "" {
+		status("Using the settings in %s", o.config)
 	}
-	video, err := readVideo(o.Video)
+	v, err := readVideo(o.video)
 	if err != nil {
 		return err
 	}
-	p, err := newPlan(video, o.Settings)
+	p, err := newPlan(v, o.settings)
 	if err != nil {
 		return err
 	}
 	for _, warning := range p.warnings {
 		status("%s %s", colored(yellow, "Warning:"), warning)
 	}
-	if o.DryRun {
+	if o.dryRun {
 		return printCommands(p)
 	}
 
-	done, err := encode(ctx, p, o.Approx, nil)
+	done, err := encode(ctx, p, o.approx, nil)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func commandsTitle(count int) string {
 // printCommands shows what the encode looks like as plain ffmpeg commands. Only the commands go to stdout, so
 // `ff4d --dry-run clip.mp4 > commands.sh` saves just those.
 func printCommands(p *plan) error {
-	commands, err := p.displayCommands(p.settings.TargetMiB)
+	commands, err := p.displayCommands(p.settings.targetMiB)
 	if err != nil {
 		return err
 	}

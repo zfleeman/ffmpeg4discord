@@ -46,7 +46,7 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 		}()
 	}
 
-	goal := p.settings.TargetMiB
+	goal := p.settings.targetMiB
 	target := goal
 	for attempt := 1; ; attempt++ {
 		passes, err := p.passes(target, folder)
@@ -66,7 +66,7 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 				}
 			}
 			report(0)
-			if err := runFFmpeg(ctx, pass.args, p.settings.Verbose, report); err != nil {
+			if err := runFFmpeg(ctx, pass.args, p.settings.verbose, report); err != nil {
 				return nil, p.explainFailure(ctx, err, pass.name, target)
 			}
 		}
@@ -144,10 +144,10 @@ func (p *plan) explainFailure(ctx context.Context, err error, passName string, t
 			failure.command = commands[0]
 		}
 	}
-	if p.codec.hardware {
+	if p.codec.hardware() {
 		failure.hint = p.codec.name + " needs a matching GPU and driver. If this computer doesn't have one, try a software codec like x264 (-c x264)."
 	}
-	if p.codec.vaapi() {
+	if p.codec.gpu == vaapi {
 		failure.hint += " The vainfo command lists the codecs your driver can encode."
 	}
 	return failure

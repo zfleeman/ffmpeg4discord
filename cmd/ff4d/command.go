@@ -16,13 +16,28 @@ import (
 
 // codec is one of the choices for --codec, with the ffmpeg options that make it work well for small clips.
 type codec struct {
-	name     string   // what the user types
-	encoder  string   // ffmpeg's name for it
-	os       string   // the only system it's offered on, or "" for all of them
-	hardware bool     // uses the GPU. These ignore ffmpeg's two-pass stats, so they get a single pass.
-	audio    string   // the audio encoder to pair it with
-	options  []string // extra options for the pass that writes the video
+	name      string   // what the user types
+	encoder   string   // ffmpeg's name for it
+	gpu       gpuAPI   // how it reaches the GPU, or noGPU
+	os        string   // the only system it's offered on, or "" for all of them
+	audio     string   // the audio encoder to pair it with
+	extension string   // the output file's extension
+	options   []string // extra options for the pass that writes the video
+
+	evenSize   bool // can't encode an odd width or height
+	x265Params bool // takes its two-pass settings in -x265-params
 }
+
+// gpuAPI is the way an encoder reaches the GPU. Each graphics card company has its own.
+type gpuAPI int
+
+const (
+	noGPU        gpuAPI = iota // a software encoder, which runs on the CPU
+	nvenc                      // NVIDIA
+	amf                        // AMD on Windows
+	vaapi                      // AMD and Intel on Linux
+	videoToolbox               // Macs
+)
 
 // The tags tell players what kind of video is in the file. Apple devices won't play HEVC without hvc1.
 var (
@@ -41,32 +56,77 @@ var (
 // into the MP4 has a different starting quality (QP) than the driver writes into the stream. The hvc1 tag drops the
 // stream's copy, so every frame decodes wrong.
 var codecs = []codec{
-	{name: "x264", encoder: "libx264", audio: "aac"},
-	{name: "h264_nvenc", encoder: "h264_nvenc", hardware: true, audio: "aac"},
-	{name: "h264_amf", encoder: "h264_amf", os: "windows", hardware: true, audio: "aac", options: []string{"-quality", "quality"}},
-	{name: "h264_vaapi", encoder: "h264_vaapi", os: "linux", hardware: true, audio: "aac", options: []string{"-rc_mode", "VBR"}},
-	{name: "h264_videotoolbox", encoder: "h264_videotoolbox", os: "darwin", hardware: true, audio: "aac"},
-	{name: "x265", encoder: "libx265", audio: "aac", options: hvc1},
-	{name: "hevc_nvenc", encoder: "hevc_nvenc", hardware: true, audio: "aac", options: hvc1},
-	{name: "hevc_amf", encoder: "hevc_amf", os: "windows", hardware: true, audio: "aac", options: append([]string{"-quality", "quality"}, hvc1...)},
-	{name: "hevc_videotoolbox", encoder: "hevc_videotoolbox", os: "darwin", hardware: true, audio: "aac", options: hvc1},
-	{name: "vp9", encoder: "libvpx-vp9", audio: "libopus", options: []string{"-row-mt", "1", "-cpu-used", "5", "-deadline", "good"}},
-	{name: "av1", encoder: "libaom-av1", audio: "libopus", options: append([]string{"-row-mt", "1", "-cpu-used", "8"}, av01...)},
-	{name: "av1_nvenc", encoder: "av1_nvenc", hardware: true, audio: "libopus", options: av01},
-	{name: "av1_amf", encoder: "av1_amf", os: "windows", hardware: true, audio: "libopus", options: append([]string{"-quality", "high_quality"}, av01...)},
-	{name: "av1_vaapi", encoder: "av1_vaapi", os: "linux", hardware: true, audio: "libopus", options: append([]string{"-rc_mode", "VBR"}, av01...)},
+	{
+		name: "x264", encoder: "libx264",
+		audio: "aac", extension: ".mp4", evenSize: true,
+	},
+	{
+		name: "h264_nvenc", encoder: "h264_nvenc", gpu: nvenc,
+		audio: "aac", extension: ".mp4",
+	},
+	{
+		name: "h264_amf", encoder: "h264_amf", gpu: amf, os: "windows",
+		audio: "aac", extension: ".mp4",
+		options: []string{"-quality", "quality"},
+	},
+	{
+		name: "h264_vaapi", encoder: "h264_vaapi", gpu: vaapi, os: "linux",
+		audio: "aac", extension: ".mp4",
+		options: []string{"-rc_mode", "VBR"},
+	},
+	{
+		name: "h264_videotoolbox", encoder: "h264_videotoolbox", gpu: videoToolbox, os: "darwin",
+		audio: "aac", extension: ".mp4",
+	},
+	{
+		name: "x265", encoder: "libx265",
+		audio: "aac", extension: ".mp4", evenSize: true, x265Params: true,
+		options: hvc1,
+	},
+	{
+		name: "hevc_nvenc", encoder: "hevc_nvenc", gpu: nvenc,
+		audio: "aac", extension: ".mp4",
+		options: hvc1,
+	},
+	{
+		name: "hevc_amf", encoder: "hevc_amf", gpu: amf, os: "windows",
+		audio: "aac", extension: ".mp4",
+		options: append([]string{"-quality", "quality"}, hvc1...),
+	},
+	{
+		name: "hevc_videotoolbox", encoder: "hevc_videotoolbox", gpu: videoToolbox, os: "darwin",
+		audio: "aac", extension: ".mp4",
+		options: hvc1,
+	},
+	{
+		name: "vp9", encoder: "libvpx-vp9",
+		audio: "libopus", extension: ".webm",
+		options: []string{"-row-mt", "1", "-cpu-used", "5", "-deadline", "good"},
+	},
+	{
+		name: "av1", encoder: "libaom-av1",
+		audio: "libopus", extension: ".mp4",
+		options: append([]string{"-row-mt", "1", "-cpu-used", "8"}, av01...),
+	},
+	{
+		name: "av1_nvenc", encoder: "av1_nvenc", gpu: nvenc,
+		audio: "libopus", extension: ".mp4",
+		options: av01,
+	},
+	{
+		name: "av1_amf", encoder: "av1_amf", gpu: amf, os: "windows",
+		audio: "libopus", extension: ".mp4",
+		options: append([]string{"-quality", "high_quality"}, av01...),
+	},
+	{
+		name: "av1_vaapi", encoder: "av1_vaapi", gpu: vaapi, os: "linux",
+		audio: "libopus", extension: ".mp4",
+		options: append([]string{"-rc_mode", "VBR"}, av01...),
+	},
 }
 
-func (c codec) vaapi() bool { return strings.HasSuffix(c.name, "_vaapi") }
-func (c codec) nvenc() bool { return strings.HasSuffix(c.name, "_nvenc") }
-
-// extension is the output file's extension.
-func (c codec) extension() string {
-	if c.name == "vp9" {
-		return ".webm"
-	}
-	return ".mp4"
-}
+// hardware reports whether the codec uses the GPU. Those ignore ffmpeg's two-pass stats, so they get a single pass.
+func (c codec) hardware() bool { return c.gpu != noGPU }
 
 // findCodec looks up a codec by the name the user typed.
 func findCodec(name string) (codec, error) {
@@ -91,8 +151,8 @@ func availableCodecs() []string {
 
 // plan is an encode that has passed every check and is ready to run.
 type plan struct {
-	video    *Video
-	settings Settings
+	video    *video
+	settings settings
 	codec    codec
 	clip     clip
 	output   string   // the file to write
@@ -109,25 +169,25 @@ type pass struct {
 }
 
 // newPlan checks the settings against the video and works out everything that stays the same between retries.
-func newPlan(v *Video, s Settings) (*plan, error) {
-	if s.TargetMiB > v.SizeMiB {
+func newPlan(v *video, s settings) (*plan, error) {
+	if s.targetMiB > v.sizeMiB {
 		return nil, fmt.Errorf("the target size (%.2f MiB) is larger than the video (%.2f MiB)\n"+
 			"ff4d counts in MiB (1,048,576 bytes), and macOS Finder shows MB (1,000,000 bytes), so the numbers may differ",
-			s.TargetMiB, v.SizeMiB)
+			s.targetMiB, v.sizeMiB)
 	}
-	if s.FrameRate < 0 || s.AudioKbps < 0 {
+	if s.frameRate < 0 || s.audioKbps < 0 {
 		return nil, errors.New("the frame rate (-f) and audio bitrate (-a) can't be negative")
 	}
 	p := &plan{video: v, settings: s}
 
 	var err error
-	if p.codec, err = findCodec(s.Codec); err != nil {
+	if p.codec, err = findCodec(s.codec); err != nil {
 		return nil, err
 	}
 	if p.clip, err = s.clip(v); err != nil {
 		return nil, err
 	}
-	if s.FilenameTimes && !fileNameTimes.MatchString(filepath.Base(v.Path)) {
+	if s.filenameTimes && !fileNameTimes.MatchString(filepath.Base(v.path)) {
 		p.warn("The file name doesn't start with a time like 000120, so ff4d is using the whole video.")
 	}
 	if err := p.checkTracks(); err != nil {
@@ -137,19 +197,19 @@ func newPlan(v *Video, s Settings) (*plan, error) {
 		return nil, err
 	}
 	p.audioFilter = p.buildAudioFilter()
-	if s.FrameRate > v.FPS {
+	if s.frameRate > v.fps {
 		p.warn("The frame rate you asked for (%d) is higher than the video's (%d), so ff4d is keeping %d.",
-			s.FrameRate, v.FPS, v.FPS)
+			s.frameRate, v.fps, v.fps)
 	}
 	if err := p.chooseOutput(); err != nil {
 		return nil, err
 	}
-	if original, err := os.Stat(v.Path); err == nil {
+	if original, err := os.Stat(v.path); err == nil {
 		if output, err := os.Stat(p.output); err == nil && os.SameFile(original, output) {
 			return nil, errors.New("the output (-o) is the video itself: pick another name, so the original isn't lost")
 		}
 	}
-	if _, err := p.videoBitrate(s.TargetMiB); err != nil {
+	if _, err := p.videoBitrate(s.targetMiB); err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -161,7 +221,7 @@ func (p *plan) warn(format string, args ...any) {
 
 // hasAudio reports whether the output gets an audio track.
 func (p *plan) hasAudio() bool {
-	return !p.settings.NoAudio && len(p.video.Audio) > 0
+	return !p.settings.noAudio && len(p.video.audio) > 0
 }
 
 // audioKbps is the output's audio bitrate, or 0 without audio.
@@ -169,10 +229,10 @@ func (p *plan) audioKbps() float64 {
 	if !p.hasAudio() {
 		return 0
 	}
-	if p.settings.AudioKbps > 0 {
-		return p.settings.AudioKbps
+	if p.settings.audioKbps > 0 {
+		return p.settings.audioKbps
 	}
-	return p.video.SourceAudioKbps()
+	return p.video.sourceAudioKbps()
 }
 
 // videoBitrate returns the bits per second that fit the clip into targetMiB, after making room for the audio.
@@ -189,11 +249,11 @@ func (p *plan) videoBitrate(targetMiB float64) (int, error) {
 
 // checkTracks rejects a --tracks number that isn't in the video.
 func (p *plan) checkTracks() error {
-	if p.settings.NoAudio {
+	if p.settings.noAudio {
 		return nil // no tracks are used, so the numbers don't matter
 	}
-	count := len(p.video.Audio)
-	for _, track := range p.settings.Tracks {
+	count := len(p.video.audio)
+	for _, track := range p.settings.tracks {
 		if track >= 0 && track < count {
 			continue
 		}
@@ -215,24 +275,24 @@ func (p *plan) checkTracks() error {
 func (p *plan) buildVideoFilter() (string, error) {
 	var filters []string
 	v, s := p.video, p.settings
-	width, height := v.Width, v.Height
+	width, height := v.width, v.height
 
-	if s.Crop != "" {
-		crop, err := parseCrop(s.Crop)
+	if s.crop != "" {
+		crop, err := parseCrop(s.crop)
 		if err != nil {
 			return "", err
 		}
 		// ffmpeg doesn't fail here. It quietly moves the crop inside the frame, which isn't what was asked for.
 		if crop.x+crop.width > width || crop.y+crop.height > height {
 			return "", fmt.Errorf("the crop (-x) %s goes past the edge of the %dx%d video: keep x offset + width at "+
-				"most %d and y offset + height at most %d", s.Crop, width, height, width, height)
+				"most %d and y offset + height at most %d", s.crop, width, height, width, height)
 		}
 		filters = append(filters, fmt.Sprintf("crop=%d:%d:%d:%d", crop.width, crop.height, crop.x, crop.y))
 		width, height = crop.width, crop.height
 	}
 
-	if s.Resolution != "" {
-		newWidth, newHeight, err := parseResolution(s.Resolution, height)
+	if s.resolution != "" {
+		newWidth, newHeight, err := parseResolution(s.resolution, height)
 		if err != nil {
 			return "", err
 		}
@@ -240,25 +300,25 @@ func (p *plan) buildVideoFilter() (string, error) {
 		// Comparing width/height as fractions would compare rounded numbers, so multiply across instead
 		if newWidth != keepRatio && newWidth*height != newHeight*width {
 			p.warn("The resolution %s has a different shape than the %dx%d picture, so the video will look stretched.",
-				s.Resolution, width, height)
+				s.resolution, width, height)
 		}
 		width, height = newWidth, newHeight
 	}
 
 	// Without a crop or resolution, the size is the video's own, which its encoder already accepted.
-	if len(filters) > 0 && (p.codec.name == "x264" || p.codec.name == "x265") && (width%2 != 0 || height%2 != 0) {
+	if len(filters) > 0 && p.codec.evenSize && (width%2 != 0 || height%2 != 0) {
 		return "", errors.New(oddSizeMessage(p.codec.name, s))
 	}
 
-	if v.HDR {
-		if tonemap := v.FFmpeg.TonemapFilters(); tonemap != "" {
+	if v.hdr {
+		if tonemap := v.ffmpeg.tonemapFilters(); tonemap != "" {
 			filters = append(filters, tonemap)
 		} else {
 			p.warn("This video is HDR, but your ffmpeg can't convert it to SDR, so the output may look washed out. " +
 				"It needs ffmpeg 8.0 or newer, or a build with zscale (libzimg).")
 		}
 	}
-	if p.codec.vaapi() {
+	if p.codec.gpu == vaapi {
 		// VA-API encoders only take frames that are already on the GPU. The filters before this run on the CPU.
 		filters = append(filters, "format=nv12", "hwupload")
 	}
@@ -271,7 +331,7 @@ func (p *plan) buildVideoFilter() (string, error) {
 
 // buildAudioFilter mixes the chosen tracks into one. It returns "" when there's nothing to mix.
 func (p *plan) buildAudioFilter() string {
-	if !p.hasAudio() || !p.settings.Mix {
+	if !p.hasAudio() || !p.settings.mix {
 		return ""
 	}
 	tracks := p.tracks()
@@ -280,27 +340,27 @@ func (p *plan) buildAudioFilter() string {
 		inputs += fmt.Sprintf("[0:a:%d]", track)
 	}
 	normalize := 0
-	if p.settings.MixNormalize {
+	if p.settings.mixNormalize {
 		normalize = 1
 	}
 	return fmt.Sprintf("%samix=inputs=%d:normalize=%d[a]", inputs, len(tracks), normalize)
 }
 
-func oddSizeMessage(codecName string, s Settings) string {
-	if s.Resolution != "" {
+func oddSizeMessage(codecName string, s settings) string {
+	if s.resolution != "" {
 		return fmt.Sprintf("%s needs an even width and height, but the resolution (-r) is %s: use even numbers, "+
-			"e.g. 1280x720 or 720", codecName, s.Resolution)
+			"e.g. 1280x720 or 720", codecName, s.resolution)
 	}
 	return fmt.Sprintf("%s needs an even width and height, but the crop (-x) is %s: use an even crop width and height, "+
-		"or set an even resolution (-r)", codecName, s.Crop)
+		"or set an even resolution (-r)", codecName, s.crop)
 }
 
 // tracks lists the audio tracks the user picked, or all of them.
 func (p *plan) tracks() []int {
-	if len(p.settings.Tracks) > 0 {
-		return p.settings.Tracks
+	if len(p.settings.tracks) > 0 {
+		return p.settings.tracks
 	}
-	all := make([]int, len(p.video.Audio))
+	all := make([]int, len(p.video.audio))
 	for i := range all {
 		all[i] = i
 	}
@@ -309,14 +369,14 @@ func (p *plan) tracks() []int {
 
 // chooseOutput sets the file to write. A folder gets a generated name, and the extension has to match the codec.
 func (p *plan) chooseOutput() error {
-	output, err := filepath.Abs(p.settings.Output) // "" becomes the current folder
+	output, err := filepath.Abs(p.settings.output) // "" becomes the current folder
 	if err != nil {
 		return err
 	}
-	extension := p.codec.extension()
+	extension := p.codec.extension
 
 	if info, err := os.Stat(output); err == nil && info.IsDir() {
-		name := filepath.Base(p.video.Path)
+		name := filepath.Base(p.video.path)
 		name = strings.ReplaceAll(strings.TrimSuffix(name, filepath.Ext(name)), " ", "_")
 		// Go writes time formats as an example date: 2006 is the year, 01 the month, 02 the day, and so on
 		p.output = filepath.Join(output, fmt.Sprintf("small_%s_%s_%s%s",
@@ -344,31 +404,31 @@ func (p *plan) passes(targetMiB float64, statsFolder string) ([]pass, error) {
 	s := p.settings
 
 	var input []string
-	if p.codec.vaapi() {
+	if p.codec.gpu == vaapi {
 		// No device path, so ffmpeg finds a working one itself. The hwupload filter sends the frames to it.
 		input = append(input, "-init_hw_device", "vaapi=va", "-filter_hw_device", "va")
 	}
-	input = append(input, "-ss", timestamp(p.clip.start), "-to", timestamp(p.clip.end), "-i", p.video.Path)
+	input = append(input, "-ss", timestamp(p.clip.start), "-to", timestamp(p.clip.end), "-i", p.video.path)
 
 	// What both passes share. The second pass has to see the same frames as the first, or its stats won't line up.
-	video := []string{"-c:v", p.codec.encoder}
-	video = append(video,
+	shared := []string{"-c:v", p.codec.encoder}
+	shared = append(shared,
 		"-b:v", strconv.Itoa(bitrate),
 		"-minrate", strconv.Itoa(bitrate/2),
 		"-maxrate", strconv.Itoa(bitrate/100*145),
 		"-bufsize", strconv.Itoa(bitrate*2))
-	if !p.codec.vaapi() { // VA-API frames are already nv12
+	if p.codec.gpu != vaapi { // VA-API frames are already nv12
 		// 8-bit 4:2:0 is the only format that browsers, phones, and Discord reliably play
-		video = append(video, "-pix_fmt", "yuv420p")
+		shared = append(shared, "-pix_fmt", "yuv420p")
 	}
-	if s.FrameRate > 0 && s.FrameRate < p.video.FPS {
-		video = append(video, "-r", strconv.Itoa(s.FrameRate))
+	if s.frameRate > 0 && s.frameRate < p.video.fps {
+		shared = append(shared, "-r", strconv.Itoa(s.frameRate))
 	}
 	// Game recorders often write a variable frame rate, so ask for a constant one. ffmpeg 5 renamed the option.
-	if p.video.FFmpeg.AtLeast(5) {
-		video = append(video, "-fps_mode", "cfr")
+	if p.video.ffmpeg.atLeast(5) {
+		shared = append(shared, "-fps_mode", "cfr")
 	} else {
-		video = append(video, "-vsync", "cfr")
+		shared = append(shared, "-vsync", "cfr")
 	}
 
 	videoMap := []string{"-map", "0:v"}
@@ -376,12 +436,12 @@ func (p *plan) passes(targetMiB float64, statsFolder string) ([]pass, error) {
 		videoMap = []string{"-map", "[v]"}
 	}
 
-	final := slices.Concat(videoMap, p.audioMap(), video, p.codec.options)
+	final := slices.Concat(videoMap, p.audioMap(), shared, p.codec.options)
 	// p7 is NVENC's best quality. ffmpeg 4.3 added that name, but we can't tell 4.3 from 4.2, so 4 keeps its default.
-	if p.codec.nvenc() && p.video.FFmpeg.AtLeast(5) {
+	if p.codec.gpu == nvenc && p.video.ffmpeg.atLeast(5) {
 		final = append(final, "-preset", "p7")
 	}
-	if p.video.HDR && p.video.FFmpeg.TonemapFilters() != "" {
+	if p.video.hdr && p.video.ffmpeg.tonemapFilters() != "" {
 		// The video is SDR now. Without these, ffmpeg copies the source's HDR labels.
 		final = append(final, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709")
 	}
@@ -390,15 +450,15 @@ func (p *plan) passes(targetMiB float64, statsFolder string) ([]pass, error) {
 		final = append(final, "-c:a", p.codec.audio, "-b:a", strconv.Itoa(int(p.audioKbps()*1000)), "-ac", "2")
 	}
 	final = append(final, "-map_chapters", "-1") // chapters from the full video would make the clip look too long
-	if p.codec.extension() == ".mp4" {
+	if p.codec.extension == ".mp4" {
 		final = append(final, "-movflags", "+faststart") // moves the index to the front, so a shared video starts sooner
 	}
 
-	if p.codec.hardware {
+	if p.codec.hardware() {
 		return []pass{{"single", slices.Concat(input, filterArgs(p.videoFilter, p.audioFilter), final, []string{p.output})}}, nil
 	}
 	// The first pass has no audio, and ffmpeg fails when a filter's result isn't used, so it leaves out the audio mix
-	first := slices.Concat(input, filterArgs(p.videoFilter), videoMap, video, p.statsArgs(1, statsFolder), []string{"-f", "null", os.DevNull})
+	first := slices.Concat(input, filterArgs(p.videoFilter), videoMap, shared, p.statsArgs(1, statsFolder), []string{"-f", "null", os.DevNull})
 	second := slices.Concat(input, filterArgs(p.videoFilter, p.audioFilter), final, p.statsArgs(2, statsFolder), []string{p.output})
 	return []pass{{"first", first}, {"second", second}}, nil
 }
@@ -430,7 +490,7 @@ var x265Special = regexp.MustCompile(`[\\':]`)
 
 // statsArgs tells a two-pass encoder which pass this is and where to keep its stats.
 func (p *plan) statsArgs(number int, folder string) []string {
-	if p.codec.name == "x265" {
+	if p.codec.x265Params {
 		params := fmt.Sprintf("pass=%d", number)
 		if folder != "" {
 			// x265 ignores -passlogfile. A Windows path has a colon after the drive letter, which needs a backslash.
