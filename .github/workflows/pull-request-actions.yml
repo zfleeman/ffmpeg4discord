@@ -35,6 +35,9 @@ jobs:
         run: |
           go test -race -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out
+          total="$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/, "", $3); print $3}')"
+          echo "Total coverage: ${total}%"
+          awk -v total="${total}" 'BEGIN { exit (total + 0 < 90.0) }'
 
   build:
     runs-on: ${{ matrix.os }}

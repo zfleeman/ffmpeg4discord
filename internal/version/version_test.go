@@ -29,11 +29,11 @@ func TestUpdateAvailable(t *testing.T) {
 	}{
 		{"0.1.9", "0.2.0", true},
 		{"0.1.9", "0.1.9", false},
-		{"0.4.9", "0.4.10", true},  // numeric comparison, not string comparison
-		{"0.5.0", "0.4.1", false},  // newer local build
-		{"dev", "0.4.1", true},     // unreadable version counts as oldest
-		{"0.4.1", "", false},       // API unreachable
-		{"", "0.4.1", false},       // unknown local version
+		{"0.4.9", "0.4.10", true}, // numeric comparison, not string comparison
+		{"0.5.0", "0.4.1", false}, // newer local build
+		{"dev", "0.4.1", true},    // unreadable version counts as oldest
+		{"0.4.1", "", false},      // API unreachable
+		{"", "0.4.1", false},      // unknown local version
 		{"0.5.0rc1", "0.5.1", true},
 	}
 	for _, tc := range cases {
