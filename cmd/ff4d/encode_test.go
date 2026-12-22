@@ -166,7 +166,7 @@ func TestEncodeRetriesUntilItFits(t *testing.T) {
 
 	var seen []string
 	done, err := encode(t.Context(), p, false, func(now progress) {
-		seen = append(seen, fmt.Sprintf("%d %s %v", now.attempt, now.pass, now.done))
+		seen = append(seen, fmt.Sprintf("%d %s %v %.2f", now.attempt, now.pass, now.done, now.lastSizeMiB))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,9 +200,38 @@ func TestEncodeRetriesUntilItFits(t *testing.T) {
 		}
 	}
 
-	want := "1 first 0s,1 first 1.5s,1 second 0s,1 second 1.5s,2 second 0s,2 second 1.5s,3 second 0s,3 second 1.5s"
+	want := "1 first 0s 0.00,1 first 1.5s 0.00,1 second 0s 0.00,1 second 1.5s 0.00," +
+		"2 second 0s 12.50,2 second 1.5s 12.50,3 second 0s 10.01,3 second 1.5s 10.01"
 	if got := strings.Join(seen, ","); got != want {
 		t.Errorf("got progress %s, want %s", got, want)
+	}
+}
+
+func TestPrintProgress(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = file
+	t.Cleanup(func() {
+		os.Stderr = stderr
+		file.Close()
+	})
+
+	printProgress(progress{attempt: 1, pass: "second"}, 10)
+	printProgress(progress{attempt: 1, pass: "second", done: time.Second}, 10) // only the start of a pass gets a line
+	printProgress(progress{attempt: 2, pass: "second", lastSizeMiB: 12.5}, 10)
+
+	got, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Second pass: writing the video\n" +
+		"Too big: The output is 12.50 MiB, which is over the target of 10 MiB. Trying again at a lower bitrate.\n" +
+		"Second pass: writing the video\n"
+	if string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
