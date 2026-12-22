@@ -17,6 +17,7 @@ import (
 // codec is one of the choices for --codec, with the ffmpeg options that make it work well for small clips.
 type codec struct {
 	name     string   // what the user types
+	label    string   // what the web page calls it
 	encoder  string   // ffmpeg's name for it
 	os       string   // the only system it's offered on, or "" for all of them
 	hardware bool     // uses the GPU. These ignore ffmpeg's two-pass stats, so they get a single pass.
@@ -41,21 +42,24 @@ var (
 // into the MP4 has a different starting quality (QP) than the driver writes into the stream. The hvc1 tag drops the
 // stream's copy, so every frame decodes wrong.
 var codecs = []codec{
-	{name: "x264", encoder: "libx264", audio: "aac"},
-	{name: "h264_nvenc", encoder: "h264_nvenc", hardware: true, audio: "aac"},
-	{name: "h264_amf", encoder: "h264_amf", os: "windows", hardware: true, audio: "aac", options: []string{"-quality", "quality"}},
-	{name: "h264_vaapi", encoder: "h264_vaapi", os: "linux", hardware: true, audio: "aac", options: []string{"-rc_mode", "VBR"}},
-	{name: "h264_videotoolbox", encoder: "h264_videotoolbox", os: "darwin", hardware: true, audio: "aac"},
-	{name: "x265", encoder: "libx265", audio: "aac", options: hvc1},
-	{name: "hevc_nvenc", encoder: "hevc_nvenc", hardware: true, audio: "aac", options: hvc1},
-	{name: "hevc_amf", encoder: "hevc_amf", os: "windows", hardware: true, audio: "aac", options: append([]string{"-quality", "quality"}, hvc1...)},
-	{name: "hevc_videotoolbox", encoder: "hevc_videotoolbox", os: "darwin", hardware: true, audio: "aac", options: hvc1},
-	{name: "vp9", encoder: "libvpx-vp9", audio: "libopus", options: []string{"-row-mt", "1", "-cpu-used", "5", "-deadline", "good"}},
-	{name: "av1", encoder: "libaom-av1", audio: "libopus", options: append([]string{"-row-mt", "1", "-cpu-used", "8"}, av01...)},
-	{name: "av1_nvenc", encoder: "av1_nvenc", hardware: true, audio: "libopus", options: av01},
-	{name: "av1_amf", encoder: "av1_amf", os: "windows", hardware: true, audio: "libopus", options: append([]string{"-quality", "high_quality"}, av01...)},
-	{name: "av1_vaapi", encoder: "av1_vaapi", os: "linux", hardware: true, audio: "libopus", options: append([]string{"-rc_mode", "VBR"}, av01...)},
+	{name: "x264", label: "x264", encoder: "libx264", audio: "aac"},
+	{name: "h264_nvenc", label: "H264 NVENC", encoder: "h264_nvenc", hardware: true, audio: "aac"},
+	{name: "h264_amf", label: "H264 AMF, AMD", encoder: "h264_amf", os: "windows", hardware: true, audio: "aac", options: []string{"-quality", "quality"}},
+	{name: "h264_vaapi", label: "H264 VA-API, AMD/Intel", encoder: "h264_vaapi", os: "linux", hardware: true, audio: "aac", options: []string{"-rc_mode", "VBR"}},
+	{name: "h264_videotoolbox", label: "H264 VideoToolbox, macOS", encoder: "h264_videotoolbox", os: "darwin", hardware: true, audio: "aac"},
+	{name: "x265", label: "x265", encoder: "libx265", audio: "aac", options: hvc1},
+	{name: "hevc_nvenc", label: "HEVC NVENC", encoder: "hevc_nvenc", hardware: true, audio: "aac", options: hvc1},
+	{name: "hevc_amf", label: "HEVC AMF, AMD", encoder: "hevc_amf", os: "windows", hardware: true, audio: "aac", options: append([]string{"-quality", "quality"}, hvc1...)},
+	{name: "hevc_videotoolbox", label: "HEVC VideoToolbox, macOS", encoder: "hevc_videotoolbox", os: "darwin", hardware: true, audio: "aac", options: hvc1},
+	{name: "vp9", label: "VP9", encoder: "libvpx-vp9", audio: "libopus", options: []string{"-row-mt", "1", "-cpu-used", "5", "-deadline", "good"}},
+	{name: "av1", label: "AV1", encoder: "libaom-av1", audio: "libopus", options: append([]string{"-row-mt", "1", "-cpu-used", "8"}, av01...)},
+	{name: "av1_nvenc", label: "AV1 NVENC", encoder: "av1_nvenc", hardware: true, audio: "libopus", options: av01},
+	{name: "av1_amf", label: "AV1 AMF, AMD", encoder: "av1_amf", os: "windows", hardware: true, audio: "libopus", options: append([]string{"-quality", "high_quality"}, av01...)},
+	{name: "av1_vaapi", label: "AV1 VA-API, AMD/Intel", encoder: "av1_vaapi", os: "linux", hardware: true, audio: "libopus", options: append([]string{"-rc_mode", "VBR"}, av01...)},
 }
+
+// available reports whether this operating system can use the codec.
+func (c codec) available() bool { return c.os == "" || c.os == runtime.GOOS }
 
 func (c codec) vaapi() bool { return strings.HasSuffix(c.name, "_vaapi") }
 func (c codec) nvenc() bool { return strings.HasSuffix(c.name, "_nvenc") }
@@ -82,7 +86,7 @@ func findCodec(name string) (codec, error) {
 func availableCodecs() []string {
 	var names []string
 	for _, c := range codecs {
-		if c.os == "" || c.os == runtime.GOOS {
+		if c.available() {
 			names = append(names, c.name)
 		}
 	}
@@ -322,6 +326,10 @@ func (p *plan) chooseOutput() error {
 		p.output = filepath.Join(output, fmt.Sprintf("small_%s_%s_%s%s",
 			name, p.codec.name, time.Now().Format("20060102150405"), extension))
 		return nil
+	}
+
+	if info, err := os.Stat(filepath.Dir(output)); err != nil || !info.IsDir() {
+		return fmt.Errorf("the output folder (-o) %s doesn't exist", filepath.Dir(output))
 	}
 
 	if old := filepath.Ext(output); old != extension {
