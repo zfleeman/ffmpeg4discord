@@ -19,16 +19,19 @@ type result struct {
 	commands []string // the ffmpeg commands, for showing to the user
 }
 
-// progress says how far along an encode is. The web page uses it for its progress bar.
+// progress says how far along an encode is.
 type progress struct {
-	attempt int
-	pass    string        // "first", "second", or "single"
-	started time.Time     // when this pass started
-	done    time.Duration // how much of the clip this pass has encoded, or 0 if ffmpeg hasn't said yet
+	attempt     int
+	lastSizeMiB float64       // how big the last attempt came out, or 0 on the first one
+	pass        string        // "first", "second", or "single"
+	started     time.Time     // when this pass started
+	done        time.Duration // how much of the clip this pass has encoded, or 0 if ffmpeg hasn't said yet
 }
 
 // encode runs the plan, and runs it again at a lower bitrate until the output is under the target size. With approx,
-// it keeps the first try. Canceling ctx stops ffmpeg. onProgress can be nil.
+// it keeps the first try. Canceling ctx stops ffmpeg.
+//
+// onProgress is called when each pass starts, with done at 0, and again as ffmpeg works through the clip. It can be nil.
 func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)) (_ *result, err error) {
 	// Every attempt shares one stats folder. A retry only lowers the bitrate, so it can reuse the first pass's stats.
 	folder, err := os.MkdirTemp("", "ff4d-")
@@ -46,8 +49,9 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 		}()
 	}
 
-	goal := p.settings.TargetMiB
+	goal := p.settings.targetMiB
 	target := goal
+	lastSize := 0.0
 	for attempt := 1; ; attempt++ {
 		passes, err := p.passes(target, folder)
 		if err != nil {
@@ -57,8 +61,7 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 			passes = passes[1:]
 		}
 		for _, pass := range passes {
-			status("%s", passTitle(pass.name))
-			now := progress{attempt: attempt, pass: pass.name, started: time.Now()}
+			now := progress{attempt: attempt, lastSizeMiB: lastSize, pass: pass.name, started: time.Now()}
 			report := func(done time.Duration) {
 				if onProgress != nil {
 					now.done = done
@@ -66,7 +69,7 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 				}
 			}
 			report(0)
-			if err := runFFmpeg(ctx, pass.args, p.settings.Verbose, report); err != nil {
+			if err := runFFmpeg(ctx, pass.args, p.settings.verbose, report); err != nil {
 				return nil, p.explainFailure(ctx, err, pass.name, target)
 			}
 		}
@@ -80,20 +83,8 @@ func encode(ctx context.Context, p *plan, approx bool, onProgress func(progress)
 			commands, err := p.displayCommands(target)
 			return &result{path: p.output, sizeMiB: size, commands: commands}, err
 		}
-		status("%s The output is %.2f MiB, which is over the target of %g MiB. Trying again at a lower bitrate.",
-			colored(yellow, "Too big:"), size, goal)
+		lastSize = size
 		target *= min(goal/size, 1-minRetryStep)
-	}
-}
-
-func passTitle(name string) string {
-	switch name {
-	case "first":
-		return "First pass: studying the video"
-	case "second":
-		return "Second pass: writing the video"
-	default:
-		return "Encoding in one pass (hardware encoder)"
 	}
 }
 
@@ -144,10 +135,10 @@ func (p *plan) explainFailure(ctx context.Context, err error, passName string, t
 			failure.command = commands[0]
 		}
 	}
-	if p.codec.hardware {
+	if p.codec.hardware() {
 		failure.hint = p.codec.name + " needs a matching GPU and driver. If this computer doesn't have one, try a software codec like x264 (-c x264)."
 	}
-	if p.codec.vaapi() {
+	if p.codec.gpu == vaapi {
 		failure.hint += " The vainfo command lists the codecs your driver can encode."
 	}
 	return failure

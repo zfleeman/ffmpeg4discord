@@ -75,7 +75,7 @@ func parseProgress(line string) (time.Duration, bool) {
 		return 0, false
 	}
 	microseconds, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-	if err != nil || microseconds < 0 { // "N/A" until the first frame is done
+	if err != nil || microseconds <= 0 { // "N/A" until the first frame is done
 		return 0, false
 	}
 	return time.Duration(microseconds) * time.Microsecond, true
