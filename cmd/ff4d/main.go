@@ -42,7 +42,7 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%w\n\nRun ff4d -h to see every flag", err)
 	}
-	if o.Version {
+	if o.version {
 		fmt.Println("ff4d", currentVersion())
 		return nil
 	}
@@ -57,36 +57,36 @@ func run(ctx context.Context, args []string) error {
 		}
 	}()
 
-	if o.Config != "" {
-		status("Using the settings in %s", o.Config)
+	if o.config != "" {
+		status("Using the settings in %s", o.config)
 	}
-	video, err := readVideo(o.Video)
+	v, err := readVideo(o.video)
 	if err != nil {
 		return err
 	}
-	if o.Web {
-		if o.DryRun {
+	if o.web {
+		if o.dryRun {
 			status("%s --dry-run does nothing with --web.", colored(yellow, "Warning:"))
 		}
-		ui, err := newWebUI(ctx, video, o, update)
+		ui, err := newWebUI(ctx, v, o, update)
 		if err != nil {
 			return err
 		}
-		return serveWeb(ctx, ui, o.Port, openInBrowser)
+		return serveWeb(ctx, ui, o.port, openInBrowser)
 	}
 
-	p, err := newPlan(video, o.Settings)
+	p, err := newPlan(v, o.settings)
 	if err != nil {
 		return err
 	}
 	for _, warning := range p.warnings {
 		status("%s %s", colored(yellow, "Warning:"), warning)
 	}
-	if o.DryRun {
+	if o.dryRun {
 		return printCommands(p)
 	}
 
-	done, err := encode(ctx, p, o.Approx, nil)
+	done, err := encode(ctx, p, o.approx, func(now progress) { printProgress(now, p.settings.targetMiB) })
 	if err != nil {
 		return err
 	}
@@ -94,6 +94,29 @@ func run(ctx context.Context, args []string) error {
 	status("Saved a %.2f MiB video to:", done.sizeMiB)
 	fmt.Println(done.path)
 	return nil
+}
+
+// printProgress prints a line when a pass starts. ffmpeg prints its own progress after that.
+func printProgress(now progress, goalMiB float64) {
+	if now.done > 0 {
+		return
+	}
+	if now.lastSizeMiB > 0 {
+		status("%s The output is %.2f MiB, which is over the target of %g MiB. Trying again at a lower bitrate.",
+			colored(yellow, "Too big:"), now.lastSizeMiB, goalMiB)
+	}
+	status("%s", passTitle(now.pass))
+}
+
+func passTitle(name string) string {
+	switch name {
+	case "first":
+		return "First pass: studying the video"
+	case "second":
+		return "Second pass: writing the video"
+	default:
+		return "Encoding in one pass (hardware encoder)"
+	}
 }
 
 // commandsTitle introduces the ffmpeg commands that an encode ran.
@@ -107,7 +130,7 @@ func commandsTitle(count int) string {
 // printCommands shows what the encode looks like as plain ffmpeg commands. Only the commands go to stdout, so
 // `ff4d --dry-run clip.mp4 > commands.sh` saves just those.
 func printCommands(p *plan) error {
-	commands, err := p.displayCommands(p.settings.TargetMiB)
+	commands, err := p.displayCommands(p.settings.targetMiB)
 	if err != nil {
 		return err
 	}

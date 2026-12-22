@@ -29,7 +29,7 @@ var webTemplate = template.Must(template.New("web.html").Parse(webPage))
 // webUI is the web page for one video.
 type webUI struct {
 	ctx      context.Context // ends on Ctrl+C, which stops the encode
-	video    *Video
+	video    *video
 	defaults formValues // what the form starts with, from the flags
 	update   <-chan string
 
@@ -53,8 +53,8 @@ func (j *job) running() bool { return j != nil && j.result == nil && j.err == ni
 
 // newWebUI prepares the page. It returns an error if the flags have a bad start or end time, since the form can't
 // show those.
-func newWebUI(ctx context.Context, v *Video, o options, update <-chan string) (*webUI, error) {
-	defaults, err := formFromSettings(v, o.Settings, o.Approx)
+func newWebUI(ctx context.Context, v *video, o options, update <-chan string) (*webUI, error) {
+	defaults, err := formFromSettings(v, o.settings, o.approx)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (ui *webUI) handler() http.Handler {
 // sendVideo sends only the input video. ServeFile lets the browser ask for parts of it, which is how seeking works.
 func (ui *webUI) sendVideo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache") // the next run may have another video at the same address
-	http.ServeFile(w, r, ui.video.Path)
+	http.ServeFile(w, r, ui.video.path)
 }
 
 // showPage shows the form, plus the current or last encode, so closing the tab and coming back loses nothing.
@@ -147,10 +147,10 @@ func (ui *webUI) startEncode(w http.ResponseWriter, r *http.Request) {
 		// The page doesn't send the audio options while audio is off, so show the ones it started with
 		values.MixMode, values.Tracks = ui.defaults.MixMode, ui.defaults.Tracks
 	}
-	settings, problems := values.settings(ui.video)
+	s, problems := values.settings(ui.video)
 	var p *plan
 	if len(problems) == 0 {
-		if p, err = newPlan(ui.video, settings); err != nil {
+		if p, err = newPlan(ui.video, s); err != nil {
 			problems = []string{errorForPage(err)}
 		}
 	}
@@ -181,6 +181,7 @@ func (ui *webUI) run(j *job, approx bool) {
 		status("%s %s", colored(yellow, "Warning:"), warning)
 	}
 	done, err := encode(ui.ctx, j.plan, approx, func(now progress) {
+		printProgress(now, j.plan.settings.targetMiB)
 		ui.mu.Lock()
 		defer ui.mu.Unlock()
 		j.progress = now
@@ -244,8 +245,7 @@ func (j *job) status(now time.Time) jobStatus {
 	label := fmt.Sprintf("%s: %.0f%%", name, done*100)
 	if j.progress.done == 0 {
 		label = fmt.Sprintf("%s: running for %.0f s", name, now.Sub(j.progress.started).Seconds())
-		// Their first pass doesn't write any video, so ffmpeg never has a time to report
-		if codec := j.plan.codec; j.progress.pass == "first" && (codec.name == "vp9" || codec.name == "av1") {
+		if codec := j.plan.codec; j.progress.pass == "first" && codec.quietFirstPass {
 			label += fmt.Sprintf(". %s doesn't report progress until this pass ends.", codec.label)
 		}
 	}
@@ -273,36 +273,36 @@ type formValues struct {
 }
 
 // formFromSettings fills in the form from the command line's settings.
-func formFromSettings(v *Video, s Settings, approx bool) (formValues, error) {
+func formFromSettings(v *video, s settings, approx bool) (formValues, error) {
 	clip, err := s.clip(v)
 	if err != nil {
 		return formValues{}, err
 	}
-	output, err := filepath.Abs(s.Output)
+	output, err := filepath.Abs(s.output)
 	if err != nil {
 		return formValues{}, err
 	}
 	values := formValues{
-		Start: numberText(clip.start.Seconds()), End: numberText(clip.end.Seconds()), Target: numberText(s.TargetMiB),
-		Resolution: s.Resolution, Crop: s.Crop, Output: output, Codec: s.Codec,
-		AudioKbps: numberText(s.AudioKbps), Approx: approx, Audio: !s.NoAudio, Verbose: s.Verbose, MixMode: "off",
+		Start: numberText(clip.start.Seconds()), End: numberText(clip.end.Seconds()), Target: numberText(s.targetMiB),
+		Resolution: s.resolution, Crop: s.crop, Output: output, Codec: s.codec,
+		AudioKbps: numberText(s.audioKbps), Approx: approx, Audio: !s.noAudio, Verbose: s.verbose, MixMode: "off",
 		Tracks: map[int]bool{},
 	}
-	if s.AudioKbps == 0 {
-		values.AudioKbps = numberText(v.SourceAudioKbps())
+	if s.audioKbps == 0 {
+		values.AudioKbps = numberText(v.sourceAudioKbps())
 	}
-	if s.FrameRate > 0 {
-		values.FrameRate = strconv.Itoa(s.FrameRate)
+	if s.frameRate > 0 {
+		values.FrameRate = strconv.Itoa(s.frameRate)
 	}
-	if s.MixNormalize {
+	if s.mixNormalize {
 		values.MixMode = "mix_normalize"
-	} else if s.Mix {
+	} else if s.mix {
 		values.MixMode = "mix"
 	}
-	for i := range v.Audio {
-		values.Tracks[i] = len(s.Tracks) == 0
+	for i := range v.audio {
+		values.Tracks[i] = len(s.tracks) == 0
 	}
-	for _, track := range s.Tracks {
+	for _, track := range s.tracks {
 		values.Tracks[track] = true
 	}
 	return values, nil
@@ -339,9 +339,9 @@ func readForm(r *http.Request) (formValues, error) {
 	return values, nil
 }
 
-// settings turns the form into Settings. It only checks that the numbers are numbers, because newPlan checks the
+// settings turns the form into the settings for newPlan. It only checks that the numbers are numbers, because newPlan checks the
 // rest. It returns every problem, so the user can fix them all at once.
-func (f formValues) settings(v *Video) (Settings, []string) {
+func (f formValues) settings(v *video) (settings, []string) {
 	var problems []string
 	number := func(name, text string) float64 {
 		value, err := parseNumber(text)
@@ -350,28 +350,28 @@ func (f formValues) settings(v *Video) (Settings, []string) {
 		}
 		return value
 	}
-	s := Settings{
-		TargetMiB: number("File Size", f.Target), From: f.Start, To: f.End, Output: f.Output, Codec: f.Codec,
-		Crop: f.Crop, Resolution: f.Resolution,
-		NoAudio: !f.Audio, Mix: f.MixMode != "off", MixNormalize: f.MixMode == "mix_normalize", Verbose: f.Verbose,
+	s := settings{
+		targetMiB: number("File Size", f.Target), from: f.Start, to: f.End, output: f.Output, codec: f.Codec,
+		crop: f.Crop, resolution: f.Resolution,
+		noAudio: !f.Audio, mix: f.MixMode != "off", mixNormalize: f.MixMode == "mix_normalize", verbose: f.Verbose,
 	}
 	if f.AudioKbps != "" { // blank means the video's own bitrate
-		s.AudioKbps = number("Audio Bitrate", f.AudioKbps)
+		s.audioKbps = number("Audio Bitrate", f.AudioKbps)
 	}
 	if f.FrameRate != "" {
 		var err error
-		if s.FrameRate, err = strconv.Atoi(f.FrameRate); err != nil || s.FrameRate <= 0 {
+		if s.frameRate, err = strconv.Atoi(f.FrameRate); err != nil || s.frameRate <= 0 {
 			problems = append(problems, "The Frame Rate must be a whole number above 0, e.g. 30, or blank to keep the original.")
 		}
 	}
 	// The page only has a checkbox for each track when there's more than one
-	if f.Audio && len(v.Audio) > 1 {
-		for i := range v.Audio {
+	if f.Audio && len(v.audio) > 1 {
+		for i := range v.audio {
 			if f.Tracks[i] {
-				s.Tracks = append(s.Tracks, i)
+				s.tracks = append(s.tracks, i)
 			}
 		}
-		if len(s.Tracks) == 0 { // to newPlan, an empty list would mean every track
+		if len(s.tracks) == 0 { // to newPlan, an empty list would mean every track
 			problems = append(problems, "Check at least one of the Audio Streams, or turn off Include Audio.")
 		}
 	}
@@ -390,8 +390,8 @@ type pageData struct {
 	Version, NewVersion        string
 	Source                     sourceFacts
 	Codecs                     []codecChoice
-	Audio                      []AudioTrack
-	VideoDetails, AudioDetails []StreamDetails
+	Audio                      []audioTrack
+	VideoDetails, AudioDetails []streamDetails
 }
 
 type pageResult struct {
@@ -419,17 +419,17 @@ type sourceFacts struct {
 func (ui *webUI) render(w http.ResponseWriter, code int, page pageData) {
 	v := ui.video
 	page.Version, page.NewVersion = currentVersion(), ui.latestVersion()
-	page.Audio = v.Audio
+	page.Audio = v.audio
 	page.Source = sourceFacts{
-		Duration: v.Duration.Seconds(), Width: v.Width, Height: v.Height, FrameRate: v.FPS, SizeMiB: v.SizeMiB,
-		AudioTracks: len(v.Audio), AudioKbps: v.SourceAudioKbps(),
+		Duration: v.duration.Seconds(), Width: v.width, Height: v.height, FrameRate: v.fps, SizeMiB: v.sizeMiB,
+		AudioTracks: len(v.audio), AudioKbps: v.sourceAudioKbps(),
 	}
 	for _, c := range codecs {
 		if c.available() {
-			page.Codecs = append(page.Codecs, codecChoice{c.name, fmt.Sprintf("%s (%s)", c.label, c.extension())})
+			page.Codecs = append(page.Codecs, codecChoice{c.name, fmt.Sprintf("%s (%s)", c.label, c.extension)})
 		}
 	}
-	for _, stream := range v.Details {
+	for _, stream := range v.details {
 		switch stream.Kind {
 		case "video":
 			page.VideoDetails = append(page.VideoDetails, stream)

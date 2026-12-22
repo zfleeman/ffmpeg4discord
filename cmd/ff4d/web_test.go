@@ -24,7 +24,7 @@ type webTest struct {
 	folder string // where the page's form saves videos
 }
 
-func startWeb(t *testing.T, videoName string, s Settings) *webTest {
+func startWeb(t *testing.T, videoName string, s settings) *webTest {
 	t.Helper()
 	videos, _ := loadBaseline(t)
 	folder := t.TempDir()
@@ -32,16 +32,16 @@ func startWeb(t *testing.T, videoName string, s Settings) *webTest {
 	if err := os.WriteFile(path, []byte("0123456789"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	video, err := parseProbe(path, videos[videoName])
+	v, err := parseProbe(path, videos[videoName])
 	if err != nil {
 		t.Fatal(err)
 	}
-	video.FFmpeg.Version = "9.0.1"
-	s.Output = folder
-	if s.TargetMiB == 0 {
-		s.TargetMiB, s.AudioKbps, s.Codec = 10, 96, "x264"
+	v.ffmpeg.version = "9.0.1"
+	s.output = folder
+	if s.targetMiB == 0 {
+		s.targetMiB, s.audioKbps, s.codec = 10, 96, "x264"
 	}
-	ui, err := newWebUI(t.Context(), video, options{Settings: s}, make(chan string))
+	ui, err := newWebUI(t.Context(), v, options{settings: s}, make(chan string))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,9 +100,9 @@ func (w *webTest) has(page, text string) {
 }
 
 func TestPageShowsTheFlags(t *testing.T) {
-	w := startWeb(t, "OBS recording, 3 audio tracks", Settings{
-		TargetMiB: 9.5, AudioKbps: 64, Codec: "vp9", From: "1:00", To: "75%", Crop: "0x0x640x480", Resolution: "50%",
-		FrameRate: 30, MixNormalize: true, Mix: true, Tracks: []int{0, 2},
+	w := startWeb(t, "OBS recording, 3 audio tracks", settings{
+		targetMiB: 9.5, audioKbps: 64, codec: "vp9", from: "1:00", to: "75%", crop: "0x0x640x480", resolution: "50%",
+		frameRate: 30, mixNormalize: true, mix: true, tracks: []int{0, 2},
 	})
 	page, code := w.get("/")
 	if code != http.StatusOK {
@@ -125,7 +125,7 @@ func TestPageShowsTheFlags(t *testing.T) {
 }
 
 func TestStreamDetailsKeepTheirOrder(t *testing.T) {
-	page, _ := startWeb(t, "OBS recording, 3 audio tracks", Settings{}).get("/")
+	page, _ := startWeb(t, "OBS recording, 3 audio tracks", settings{}).get("/")
 	// Alphabetical order would put height before index
 	if !regexp.MustCompile(`index: 0\s+codec_type: video\s+width: 1920\s+height: 1080\s+r_frame_rate: 60/1`).MatchString(page) {
 		t.Error("the video stream's details are missing or out of order")
@@ -133,7 +133,7 @@ func TestStreamDetailsKeepTheirOrder(t *testing.T) {
 }
 
 func TestPageEscapesWhatItShows(t *testing.T) {
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	page, code := w.post(w.form(url.Values{"crop": {`"><script>alert(1)</script>`}}))
 	if code != http.StatusBadRequest {
 		t.Errorf("got status %d, want 400", code)
@@ -144,7 +144,7 @@ func TestPageEscapesWhatItShows(t *testing.T) {
 }
 
 func TestVideoSupportsSeeking(t *testing.T) {
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	request, err := http.NewRequest(http.MethodGet, w.server.URL+"/video", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestVideoSupportsSeeking(t *testing.T) {
 }
 
 func TestOtherWebsitesCannotStartAnEncode(t *testing.T) {
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	request, err := http.NewRequest(http.MethodPost, w.server.URL+"/encode", strings.NewReader(w.form(nil).Encode()))
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestOtherWebsitesCannotStartAnEncode(t *testing.T) {
 
 func TestFormBecomesSettings(t *testing.T) {
 	useFakeFFmpeg(t, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1})
-	w := startWeb(t, "OBS recording, 3 audio tracks", Settings{})
+	w := startWeb(t, "OBS recording, 3 audio tracks", settings{})
 	for _, test := range []struct {
 		name    string
 		changes url.Values
@@ -192,7 +192,7 @@ func TestFormBecomesSettings(t *testing.T) {
 			func(p *plan) bool { return p.audioFilter == "[0:a:1]amix=inputs=1:normalize=1[a]" }},
 		{"no audio", url.Values{"include_audio": {}}, func(p *plan) bool { return !p.hasAudio() }},
 		{"blank audio bitrate", url.Values{"audio_br": {""}, "astreams": {"0"}},
-			func(p *plan) bool { return p.settings.AudioKbps == 0 }},
+			func(p *plan) bool { return p.settings.audioKbps == 0 }},
 		{"quoted output path", url.Values{"output": {`"` + filepath.Join(w.folder, "quoted.mp4") + `"`}, "astreams": {"0"}},
 			func(p *plan) bool { return filepath.Base(p.output) == "quoted.mp4" }},
 	} {
@@ -209,7 +209,7 @@ func TestFormBecomesSettings(t *testing.T) {
 }
 
 func TestBadFormsShowEveryProblem(t *testing.T) {
-	w := startWeb(t, "OBS recording, 3 audio tracks", Settings{})
+	w := startWeb(t, "OBS recording, 3 audio tracks", settings{})
 	for _, test := range []struct {
 		changes url.Values
 		want    []string
@@ -236,7 +236,7 @@ func TestBadFormsShowEveryProblem(t *testing.T) {
 
 func TestEncodeFromThePage(t *testing.T) {
 	useFakeFFmpeg(t, fakeRun{MiB: 9})
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	if status, _ := w.get("/status"); !strings.Contains(status, `"idle"`) {
 		t.Errorf("got status %s before any encode", status)
 	}
@@ -257,7 +257,7 @@ func TestEncodeFromThePage(t *testing.T) {
 func TestOnlyOneEncodeAtATime(t *testing.T) {
 	checkCleanup(t)
 	useFakeFFmpeg(t, fakeRun{MiB: 1, Hang: true}, fakeRun{MiB: 1})
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	ctx, stop := context.WithCancel(t.Context())
 	w.ui.ctx = ctx
 	page, _ := w.post(w.form(nil))
@@ -292,7 +292,7 @@ func TestOnlyOneEncodeAtATime(t *testing.T) {
 
 func TestFailedEncodeOnThePage(t *testing.T) {
 	useFakeFFmpeg(t, fakeRun{Fail: true}, fakeRun{MiB: 1})
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	w.post(w.form(nil))
 	w.ui.encodes.Wait()
 	page, _ := w.get("/")
@@ -313,13 +313,13 @@ func TestStatusLabels(t *testing.T) {
 		label    string
 	}{
 		{"x264", progress{}, 0, "Starting…"},
-		{"x264", progress{1, "first", started, 0}, 0, "First pass: running for 7 s"},
-		{"vp9", progress{1, "first", started, 0}, 0, "First pass: running for 7 s. VP9 doesn't report progress until this pass ends."},
-		{"vp9", progress{1, "second", started, 0}, 50, "Second pass: running for 7 s"},
-		{"x264", progress{1, "first", started, 5 * time.Second}, 25, "First pass: 50%"},
-		{"x264", progress{1, "second", started, 5 * time.Second}, 75, "Second pass: 50%"},
-		{"x264", progress{2, "second", started, 11 * time.Second}, 100, "Attempt 2, since the last one was over the target. Second pass: 100%"},
-		{"h264_nvenc", progress{1, "single", started, 5 * time.Second}, 50, "Encoding: 50%"},
+		{"x264", progress{attempt: 1, pass: "first", started: started}, 0, "First pass: running for 7 s"},
+		{"vp9", progress{attempt: 1, pass: "first", started: started}, 0, "First pass: running for 7 s. VP9 doesn't report progress until this pass ends."},
+		{"vp9", progress{attempt: 1, pass: "second", started: started}, 50, "Second pass: running for 7 s"},
+		{"x264", progress{attempt: 1, pass: "first", started: started, done: 5 * time.Second}, 25, "First pass: 50%"},
+		{"x264", progress{attempt: 1, pass: "second", started: started, done: 5 * time.Second}, 75, "Second pass: 50%"},
+		{"x264", progress{attempt: 2, pass: "second", started: started, done: 11 * time.Second}, 100, "Attempt 2, since the last one was over the target. Second pass: 100%"},
+		{"h264_nvenc", progress{attempt: 1, pass: "single", started: started, done: 5 * time.Second}, 50, "Encoding: 50%"},
 	} {
 		c, err := findCodec(test.codec)
 		if err != nil {
@@ -334,7 +334,7 @@ func TestStatusLabels(t *testing.T) {
 }
 
 func TestNewVersionNotice(t *testing.T) {
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	update := make(chan string, 1)
 	w.ui.update = update
 	if page, _ := w.get("/"); strings.Contains(page, "New version available") {
@@ -348,7 +348,7 @@ func TestNewVersionNotice(t *testing.T) {
 }
 
 func TestServeWeb(t *testing.T) {
-	w := startWeb(t, "game clip", Settings{})
+	w := startWeb(t, "game clip", settings{})
 	ctx, stop := context.WithCancel(t.Context())
 	opened := make(chan string, 1)
 	finished := make(chan error, 1)

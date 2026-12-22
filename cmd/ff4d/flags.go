@@ -15,14 +15,14 @@ import (
 
 // options is everything the user can choose on the command line.
 type options struct {
-	Settings
-	Video   string // the file to compress
-	Approx  bool   // keep the first encode, even if it's over the target
-	DryRun  bool
-	Web     bool
-	Port    int // 0 picks a free one
-	Version bool
-	Config  string // the config file that was used, or ""
+	settings
+	video   string // the file to compress
+	approx  bool   // keep the first encode, even if it's over the target
+	dryRun  bool
+	web     bool
+	port    int // 0 picks a free one
+	version bool
+	config  string // the config file that was used, or ""
 }
 
 const helpText = `ff4d compresses a video to fit under a file size.
@@ -108,31 +108,31 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	fs.SetOutput(io.Discard) // main prints errors and help
 	fs.Usage = func() {}
 
-	fs.Float64Var(&o.TargetMiB, "target-filesize", 20, "")
-	fs.BoolVar(&o.Approx, "approx", false, "")
-	fs.StringVar(&o.Codec, "codec", "x264", "")
-	fs.Float64Var(&o.AudioKbps, "audio-br", fallbackAudioKbps, "")
-	fs.StringVar(&o.From, "from", "", "")
-	fs.StringVar(&o.To, "to", "", "")
-	fs.BoolVar(&o.FilenameTimes, "filename-times", false, "")
-	fs.StringVar(&o.Resolution, "resolution", "", "")
-	fs.StringVar(&o.Crop, "crop", "", "")
-	fs.IntVar(&o.FrameRate, "framerate", 0, "")
-	fs.BoolVar(&o.NoAudio, "no-audio", false, "")
-	fs.BoolVar(&o.Mix, "amix", false, "")
-	fs.BoolVar(&o.MixNormalize, "amix-normalize", false, "")
+	fs.Float64Var(&o.targetMiB, "target-filesize", 20, "")
+	fs.BoolVar(&o.approx, "approx", false, "")
+	fs.StringVar(&o.codec, "codec", "x264", "")
+	fs.Float64Var(&o.audioKbps, "audio-br", fallbackAudioKbps, "")
+	fs.StringVar(&o.from, "from", "", "")
+	fs.StringVar(&o.to, "to", "", "")
+	fs.BoolVar(&o.filenameTimes, "filename-times", false, "")
+	fs.StringVar(&o.resolution, "resolution", "", "")
+	fs.StringVar(&o.crop, "crop", "", "")
+	fs.IntVar(&o.frameRate, "framerate", 0, "")
+	fs.BoolVar(&o.noAudio, "no-audio", false, "")
+	fs.BoolVar(&o.mix, "amix", false, "")
+	fs.BoolVar(&o.mixNormalize, "amix-normalize", false, "")
 	fs.Func("astreams", "", func(text string) (err error) {
-		o.Tracks, err = parseTracks(text)
+		o.tracks, err = parseTracks(text)
 		return err
 	})
-	fs.StringVar(&o.Output, "output", "", "")
-	fs.BoolVar(&o.DryRun, "dry-run", false, "")
-	fs.BoolVar(&o.Verbose, "verbose", false, "")
-	fs.BoolVar(&o.Web, "web", false, "")
-	fs.IntVar(&o.Port, "port", 0, "")
-	fs.StringVar(&o.Config, "config", "", "")
+	fs.StringVar(&o.output, "output", "", "")
+	fs.BoolVar(&o.dryRun, "dry-run", false, "")
+	fs.BoolVar(&o.verbose, "verbose", false, "")
+	fs.BoolVar(&o.web, "web", false, "")
+	fs.IntVar(&o.port, "port", 0, "")
+	fs.StringVar(&o.config, "config", "", "")
 	fs.BoolVar(&noConfig, "no-config", false, "")
-	fs.BoolVar(&o.Version, "version", false, "")
+	fs.BoolVar(&o.version, "version", false, "")
 	for short, long := range shortNames {
 		fs.Var(fs.Lookup(long).Value, short, "") // both names share one value
 	}
@@ -140,31 +140,31 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
-	if o.Version {
+	if o.version {
 		return o, nil
 	}
 	if err := checkFileArgs(fs.Args(), args); err != nil {
 		return options{}, err
 	}
-	o.Video = fs.Arg(0)
+	o.video = fs.Arg(0)
 
-	if o.Config == "" && !noConfig {
+	if o.config == "" && !noConfig {
 		if _, err := os.Stat(defaultConfig); err == nil {
-			o.Config = defaultConfig
+			o.config = defaultConfig
 		}
 	}
-	if o.Config != "" {
-		if err := applyConfig(fs, o.Config); err != nil {
+	if o.config != "" {
+		if err := applyConfig(fs, o.config); err != nil {
 			return options{}, err
 		}
 	}
 
-	if !slices.Contains(availableCodecs(), o.Codec) {
+	if !slices.Contains(availableCodecs(), o.codec) {
 		return options{}, fmt.Errorf("codec (-c) %q isn't available on this computer: use one of %s",
-			o.Codec, strings.Join(availableCodecs(), ", "))
+			o.codec, strings.Join(availableCodecs(), ", "))
 	}
-	if o.MixNormalize {
-		o.Mix = true
+	if o.mixNormalize {
+		o.mix = true
 	}
 	return o, nil
 }
