@@ -24,9 +24,25 @@ func main() {
 		status("\nStopped.")
 		os.Exit(130) // what shells use for Ctrl+C
 	case err != nil:
-		status("%s %v", colored(red, "Error:"), err)
+		for _, problem := range splitErrors(err) {
+			status("%s %v", colored(red, "Error:"), problem)
+		}
 		os.Exit(1)
 	}
+}
+
+// splitErrors lists the errors that errors.Join put together, including joined errors inside joined errors. Any other
+// error is a list of one.
+func splitErrors(err error) []error {
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return []error{err}
+	}
+	var all []error
+	for _, part := range joined.Unwrap() {
+		all = append(all, splitErrors(part)...)
+	}
+	return all
 }
 
 func run(ctx context.Context, args []string) error {

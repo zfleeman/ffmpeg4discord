@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -237,6 +238,45 @@ func TestOutputFolderGetsAGeneratedName(t *testing.T) {
 	}
 	if name := filepath.Base(p.output); !regexp.MustCompile(`^small_My_Clip_vp9_\d{14}\.webm$`).MatchString(name) {
 		t.Errorf("unexpected file name %s", name)
+	}
+}
+
+func TestNewPlanListsEveryProblem(t *testing.T) {
+	good := settings{targetMiB: 10, audioKbps: 96, codec: "x264", output: "small.mp4"}
+	for _, test := range []struct {
+		name   string
+		change func(s *settings)
+		want   []string // part of each problem, in order
+	}{
+		{"size", func(s *settings) { s.targetMiB = math.NaN() }, []string{"target size (-s) must be"}},
+		{"no size", func(s *settings) { s.targetMiB = 0 }, []string{"target size (-s) must be"}},
+		{"audio bitrate", func(s *settings) { s.audioKbps = math.NaN() }, []string{"audio bitrate (-a) must be"}},
+		{"frame rate", func(s *settings) { s.frameRate = -1 }, []string{"frame rate (-f)"}},
+		{"crop without a width", func(s *settings) { s.crop = "0x0x0x100" }, []string{"0x0x0x100 is empty"}},
+		{"crop without a height", func(s *settings) { s.crop = "0x0x100x0" }, []string{"0x0x100x0 is empty"}},
+		{"everything", func(s *settings) {
+			*s = settings{targetMiB: -1, audioKbps: -1, frameRate: -1, codec: "mpeg2", from: "soon", to: "later",
+				tracks: []int{7}, crop: "0x0", resolution: "720p", output: filepath.Join("missing", "small.mp4")}
+		}, []string{"-s", "-a", "-f", "unknown codec", `"soon"`, `"later"`, "audio track 7", "invalid crop", "invalid resolution",
+			"doesn't exist"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := good
+			test.change(&s)
+			_, err := newPlan(gameClip(t), s)
+			if err == nil {
+				t.Fatal("got no error")
+			}
+			problems := splitErrors(err)
+			if len(problems) != len(test.want) {
+				t.Fatalf("got %d problems, want %d:\n%v", len(problems), len(test.want), err)
+			}
+			for i, want := range test.want {
+				if !strings.Contains(problems[i].Error(), want) {
+					t.Errorf("got %q, want %q in it", problems[i], want)
+				}
+			}
+		})
 	}
 }
 

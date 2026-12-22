@@ -53,16 +53,15 @@ func (s settings) clip(v *video) (clip, error) {
 	}
 
 	c := clip{start: 0, end: v.duration}
-	var err error
+	var startErr, endErr error
 	if from != "" {
-		if c.start, err = parseTime(from, v.duration); err != nil {
-			return clip{}, err
-		}
+		c.start, startErr = parseTime(from, v.duration)
 	}
 	if to != "" {
-		if c.end, err = parseTime(to, v.duration); err != nil {
-			return clip{}, err
-		}
+		c.end, endErr = parseTime(to, v.duration)
+	}
+	if err := errors.Join(startErr, endErr); err != nil {
+		return clip{}, err
 	}
 	// The bitrate comes from the clip's length, so an end time past the video's end would make the output too small
 	c.end = min(c.end, v.duration)
@@ -143,7 +142,12 @@ func parseCrop(text string) (cropArea, error) {
 		return cropArea{}, fmt.Errorf("invalid crop (-x) %q: use four numbers joined by x (x offset, y offset, width, "+
 			"height), e.g. 255x0x1410x1080", text)
 	}
-	return cropArea{x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]}, nil
+	crop := cropArea{x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]}
+	if crop.width == 0 || crop.height == 0 {
+		return cropArea{}, fmt.Errorf("the crop (-x) %s is empty: its width and height, the last two numbers, "+
+			"must be above 0", text)
+	}
+	return crop, nil
 }
 
 // keepRatio is the width that tells ffmpeg's scale filter to keep the aspect ratio, with an even width.

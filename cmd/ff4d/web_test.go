@@ -218,6 +218,11 @@ func TestBadFormsShowEveryProblem(t *testing.T) {
 			"The File Size must be a number", "The Audio Bitrate must be a number", "The Frame Rate must be a whole number",
 			"Check at least one of the Audio Streams", `value="big"`, `value="29.97"`}},
 		{url.Values{"target_filesize": {"NaN"}}, []string{"The File Size must be a number"}},
+		// The first two are caught while reading the form, and the rest when it's checked against the video
+		{url.Values{"target_filesize": {"-1"}, "framerate": {"fast"}, "startTime": {"30"}, "endTime": {"10"}, "crop": {"0x0x0x0"},
+			"resolution": {"720p"}, "output": {filepath.Join(w.folder, "missing", "small.mp4")}, "astreams": {"0"}}, []string{
+			"The File Size must be a number", "The Frame Rate must be a whole number", "Time Paradox?", "is empty",
+			"Invalid resolution", "doesn&#39;t exist"}},
 		{url.Values{"startTime": {"30"}, "endTime": {"10"}, "astreams": {"0"}}, []string{"Time Paradox?"}},
 		{url.Values{"target_filesize": {"0.01"}, "astreams": {"0"}}, []string{"no bitrate left for video"}},
 		{url.Values{"resolution": {"720p"}, "astreams": {"1"}}, []string{"Invalid resolution", `value="720p"`, `id="astream_1" value="1" checked`}},
@@ -230,6 +235,9 @@ func TestBadFormsShowEveryProblem(t *testing.T) {
 		}
 		for _, want := range test.want {
 			w.has(page, want)
+		}
+		if strings.Contains(page, "target size (-s) must") {
+			t.Errorf("%v: the bad file size is on the list twice", test.changes)
 		}
 	}
 }
