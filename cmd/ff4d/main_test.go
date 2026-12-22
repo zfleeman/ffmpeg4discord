@@ -37,13 +37,8 @@ func TestRunWithoutAVideo(t *testing.T) {
 			t.Errorf("ff4d %s: got %q and error %v, want %q", test.args, got, err, test.want)
 		}
 	}
-	for args, want := range map[string]string{
-		"--sise 10 clip.mp4":           "Run ff4d -h",
-		"--no-config missing-clip.mp4": "missing-clip.mp4",
-	} {
-		if _, err := runFF4D(t, strings.Fields(args)...); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("ff4d %s: got error %v, want %q in it", args, err, want)
-		}
+	if _, err := runFF4D(t, "--sise", "10", "clip.mp4"); err == nil || !strings.Contains(err.Error(), "Run ff4d -h") {
+		t.Errorf("a misspelled flag: got error %v, want it to mention ff4d -h", err)
 	}
 }
 
@@ -75,6 +70,9 @@ func TestRunWithAVideo(t *testing.T) {
 		t.Errorf("want a video under 0.2 MiB, got %v with error %v", info, err)
 	}
 
+	if _, err := runFF4D(t, "--no-config", "missing-clip.mp4"); err == nil || !strings.Contains(err.Error(), "missing-clip.mp4") {
+		t.Errorf("a missing video: got error %v, want it to name the video", err)
+	}
 	if _, err := runFF4D(t, "--no-config", "-s", "nan", "-x", "0x0x0x0", source); err == nil || len(splitErrors(err)) != 2 {
 		t.Errorf("got error %v, want one for the size and one for the crop", err)
 	}

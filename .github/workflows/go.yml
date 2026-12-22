@@ -51,6 +51,10 @@ jobs:
         with:
           go-version: stable
 
+      # Releases run the tests this way too. This machine has no ffmpeg, so it catches a short test that needs it.
+      - name: Test without ffmpeg
+        run: go test -short ./...
+
       - name: Build
         run: packaging/build.sh v0.0.0
 
