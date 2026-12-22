@@ -5,6 +5,7 @@ PackageLocale: en-US
 Publisher: Zach Fleeman
 PublisherUrl: https://github.com/zfleeman
 PublisherSupportUrl: https://github.com/zfleeman/ffmpeg4discord/issues
+PrivacyUrl: https://github.com/zfleeman/ffmpeg4discord/blob/main/PRIVACY.md
 PackageName: ff4d
 PackageUrl: https://github.com/zfleeman/ffmpeg4discord
 License: GPL-3.0-or-later

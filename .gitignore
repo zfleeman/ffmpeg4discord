@@ -5,6 +5,7 @@
 !/.github/
 !/cmd/
 !/LICENSE
+!/PRIVACY.md
 !/README.md
 !/docs/
 !/go.mod

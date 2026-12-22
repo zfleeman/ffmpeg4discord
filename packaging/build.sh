@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ff4d for every system, plus the Homebrew and winget files that install it. Everything lands in dist/.
+# Builds ff4d for every system, plus the Windows installer and the Homebrew and winget files. Everything lands in dist/.
 # Usage: packaging/build.sh v1.2.3
 set -euo pipefail
 
@@ -11,7 +11,7 @@ fi
 
 cd "$(dirname "$0")/.."
 mkdir -p dist
-rm -rf dist/ff4d-* dist/ff4d.rb dist/checksums.txt dist/winget # only what this script makes
+rm -rf dist/ff4d-* dist/ff4d.rb dist/install.ps1 dist/checksums.txt dist/winget # only what this script makes
 
 for target in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
   os="${target%/*}"
@@ -52,6 +52,7 @@ fill_in() {
   echo "$text" > "$2"
 }
 fill_in packaging/ff4d.rb dist/ff4d.rb
+fill_in packaging/install.ps1 dist/install.ps1
 mkdir dist/winget
 for file in packaging/winget/*.yaml; do
   fill_in "$file" "dist/winget/$(basename "$file")"
