@@ -1,4 +1,4 @@
-package twopass
+package encode
 
 import (
 	"bytes"
@@ -68,12 +68,12 @@ func defaultProbeMap() map[string]any {
 	}
 }
 
-func newTestTwoPass(
+func newTestEncoder(
 	t *testing.T,
 	filename string,
 	mutateProbe func(map[string]any),
-	opts ...func(*Options, *fakeRunner),
-) (*TwoPass, *fakeRunner, *bytes.Buffer, *bytes.Buffer) {
+	opts ...func(*encoderOptions, *fakeRunner),
+) (*Encoder, *fakeRunner, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
 	probe := defaultProbeMap()
 	if mutateProbe != nil {
@@ -86,26 +86,26 @@ func newTestTwoPass(
 
 	runner := &fakeRunner{probeJSON: raw}
 	var stdout, logs bytes.Buffer
-	tpOpts := Options{
-		Runner:   runner,
-		GOOS:     "linux",
-		Now:      func() time.Time { return time.Date(2026, 5, 3, 23, 56, 8, 0, time.UTC) },
-		FileSize: func(string) (int64, error) { return 10 * 1024 * 1024, nil },
-		Stdout:   &stdout,
-		Logger:   log.New(&logs, "", 0),
+	encOpts := encoderOptions{
+		runner:   runner,
+		goos:     "linux",
+		now:      func() time.Time { return time.Date(2026, 5, 3, 23, 56, 8, 0, time.UTC) },
+		fileSize: func(string) (int64, error) { return 10 * 1024 * 1024, nil },
+		stdout:   &stdout,
+		logger:   log.New(&logs, "", 0),
 	}
 	for _, fn := range opts {
-		fn(&tpOpts, runner)
+		fn(&encOpts, runner)
 	}
-	tp, err := NewWithOptions(context.Background(), filename, tpOpts)
+	enc, err := newWithOptions(context.Background(), filename, encOpts)
 	if err != nil {
-		t.Fatalf("NewWithOptions: %v", err)
+		t.Fatalf("newWithOptions: %v", err)
 	}
-	return tp, runner, &stdout, &logs
+	return enc, runner, &stdout, &logs
 }
 
-func makeSettings(fn func(*EncodeSettings)) EncodeSettings {
-	s := EncodeSettings{
+func makeSettings(fn func(*Settings)) Settings {
+	s := Settings{
 		TargetFilesize: 10,
 		Output:         "output.mp4",
 		Codec:          "x264",
@@ -218,21 +218,21 @@ func TestParseTime(t *testing.T) {
 // --- probe reading and rotation ---
 
 func TestProbeValues(t *testing.T) {
-	tp, _, _, _ := newTestTwoPass(t, "test.mp4", nil)
-	if tp.Duration != 120 {
-		t.Fatalf("Duration = %v, want 120", tp.Duration)
+	enc, _, _, _ := newTestEncoder(t, "test.mp4", nil)
+	if enc.Duration != 120 {
+		t.Fatalf("Duration = %v, want 120", enc.Duration)
 	}
-	if math.Abs(tp.Ratio-1920.0/1080.0) > 1e-6 {
-		t.Fatalf("Ratio = %v", tp.Ratio)
+	if math.Abs(enc.Ratio-1920.0/1080.0) > 1e-6 {
+		t.Fatalf("Ratio = %v", enc.Ratio)
 	}
-	if tp.InitFramerate != 30 {
-		t.Fatalf("InitFramerate = %d, want 30", tp.InitFramerate)
+	if enc.InitFramerate != 30 {
+		t.Fatalf("InitFramerate = %d, want 30", enc.InitFramerate)
 	}
-	if tp.SourceAudioBR != 128000 {
-		t.Fatalf("SourceAudioBR = %v, want 128000", tp.SourceAudioBR)
+	if enc.SourceAudioBR != 128000 {
+		t.Fatalf("SourceAudioBR = %v, want 128000", enc.SourceAudioBR)
 	}
-	if math.Abs(tp.InputFilesize-50.54) > 0.02 {
-		t.Fatalf("InputFilesize = %v, want ~50.54", tp.InputFilesize)
+	if math.Abs(enc.InputFilesize-50.54) > 0.02 {
+		t.Fatalf("InputFilesize = %v, want ~50.54", enc.InputFilesize)
 	}
 }
 
@@ -258,15 +258,14 @@ func TestRotationSwapsDimensions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tp, _, _, _ := newTestTwoPass(t, "phone.mov", tc.mutate)
-			if tp.Width != 1080 || tp.Height != 1920 {
-				t.Fatalf("got %dx%d, want 1080x1920", tp.Width, tp.Height)
+			enc, _, _, _ := newTestEncoder(t, "phone.mov", tc.mutate)
+			if enc.Width != 1080 || enc.Height != 1920 {
+				t.Fatalf("got %dx%d, want 1080x1920", enc.Width, enc.Height)
 			}
-			// Crop checks must use rotated dimensions.
-			if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Crop = "0x0x1080x1920" }), RunOptions{DryRun: true}); err != nil {
+			if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Crop = "0x0x1080x1920" }), RunOptions{DryRun: true}); err != nil {
 				t.Fatalf("valid rotated crop failed: %v", err)
 			}
-			if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Crop = "0x0x1920x1080" }), RunOptions{DryRun: true}); err == nil || !strings.Contains(err.Error(), "past the edge of the 1080x1920 video") {
+			if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Crop = "0x0x1920x1080" }), RunOptions{DryRun: true}); err == nil || !strings.Contains(err.Error(), "past the edge of the 1080x1920 video") {
 				t.Fatalf("expected rotated crop bounds error, got %v", err)
 			}
 		})
@@ -274,18 +273,18 @@ func TestRotationSwapsDimensions(t *testing.T) {
 }
 
 func TestSourceAudioFallbackAndNoAudioWarning(t *testing.T) {
-	tp, _, _, _ := newTestTwoPass(t, "clip.mkv", func(p map[string]any) {
+	enc, _, _, _ := newTestEncoder(t, "clip.mkv", func(p map[string]any) {
 		delete(p["streams"].([]any)[1].(map[string]any), "bit_rate")
 	})
-	if tp.SourceAudioBR != FallbackAudioBitrate {
-		t.Fatalf("SourceAudioBR = %v, want %d", tp.SourceAudioBR, FallbackAudioBitrate)
+	if enc.SourceAudioBR != FallbackAudioBitrate {
+		t.Fatalf("SourceAudioBR = %v, want %d", enc.SourceAudioBR, FallbackAudioBitrate)
 	}
 
-	tpNoAudio, _, _, logs := newTestTwoPass(t, "silent.mp4", func(p map[string]any) {
+	encNoAudio, _, _, logs := newTestEncoder(t, "silent.mp4", func(p map[string]any) {
 		p["streams"] = p["streams"].([]any)[:1]
 	})
-	if tpNoAudio.SourceAudioBR != 0 || len(tpNoAudio.AudioStreams) != 0 {
-		t.Fatalf("expected no audio, got br=%v count=%d", tpNoAudio.SourceAudioBR, len(tpNoAudio.AudioStreams))
+	if encNoAudio.SourceAudioBR != 0 || len(encNoAudio.AudioStreams) != 0 {
+		t.Fatalf("expected no audio, got br=%v count=%d", encNoAudio.SourceAudioBR, len(encNoAudio.AudioStreams))
 	}
 	if !strings.Contains(strings.ToLower(logs.String()), "no audio stream found") {
 		t.Fatalf("expected no audio warning, got %q", logs.String())
@@ -295,7 +294,7 @@ func TestSourceAudioFallbackAndNoAudioWarning(t *testing.T) {
 // --- trim times ---
 
 func TestClipTimesAndFilenameTimes(t *testing.T) {
-	tp, _, _, _ := newTestTwoPass(t, "test.mp4", nil)
+	enc, _, _, _ := newTestEncoder(t, "test.mp4", nil)
 	cases := []struct {
 		start, end string
 		wantSS     string
@@ -309,7 +308,7 @@ func TestClipTimesAndFilenameTimes(t *testing.T) {
 		{"1:05.5", "90.25", "00:01:05.500", "00:01:30.250"},
 	}
 	for _, tc := range cases {
-		s, e, err := tp.ClipTimes(makeSettings(func(es *EncodeSettings) {
+		s, e, err := enc.ClipTimes(makeSettings(func(es *Settings) {
 			es.Start = tc.start
 			es.End = tc.end
 		}))
@@ -321,11 +320,12 @@ func TestClipTimesAndFilenameTimes(t *testing.T) {
 		}
 	}
 
-	if _, _, err := tp.ClipTimes(makeSettings(func(es *EncodeSettings) {
+	_, _, err := enc.ClipTimes(makeSettings(func(es *Settings) {
 		es.Start = "00:00:20"
 		es.End = "00:00:10"
-	})); err == nil || !strings.Contains(err.Error(), "Time Paradox") {
-		t.Fatalf("expected Time Paradox error, got %v", err)
+	}))
+	if err == nil || !strings.Contains(err.Error(), "Time Paradox") || strings.Contains(err.Error(), "\033[") {
+		t.Fatalf("expected plain-text Time Paradox error without ANSI codes, got %v", err)
 	}
 
 	fnCases := []struct {
@@ -338,8 +338,8 @@ func TestClipTimesAndFilenameTimes(t *testing.T) {
 		{"badname.mp4", 0, 120, "invalid time format"},
 	}
 	for _, tc := range fnCases {
-		tpFn, _, _, logs := newTestTwoPass(t, tc.filename, nil)
-		s, e, err := tpFn.ClipTimes(makeSettings(func(es *EncodeSettings) { es.FilenameTimes = true }))
+		encFn, _, _, logs := newTestEncoder(t, tc.filename, nil)
+		s, e, err := encFn.ClipTimes(makeSettings(func(es *Settings) { es.FilenameTimes = true }))
 		if err != nil || s != tc.wantS || e != tc.wantE {
 			t.Fatalf("%s: got (%v, %v, %v), want (%v, %v)", tc.filename, s, e, err, tc.wantS, tc.wantE)
 		}
@@ -352,8 +352,8 @@ func TestClipTimesAndFilenameTimes(t *testing.T) {
 // --- bitrate targets ---
 
 func TestBitrateTargets(t *testing.T) {
-	tp, _, _, _ := newTestTwoPass(t, "test.mp4", nil)
-	bt, err := tp.bitrateTargets(makeSettings(nil), 100)
+	enc, _, _, _ := newTestEncoder(t, "test.mp4", nil)
+	bt, err := enc.bitrateTargets(makeSettings(nil), 100)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -361,8 +361,7 @@ func TestBitrateTargets(t *testing.T) {
 		t.Fatalf("unexpected bitrateTargets: %+v", bt)
 	}
 
-	// Audio uses the whole budget -> SettingError
-	_, err = tp.bitrateTargets(makeSettings(func(s *EncodeSettings) {
+	_, err = enc.bitrateTargets(makeSettings(func(s *Settings) {
 		s.TargetFilesize = 20
 		s.AudioBitrate = 96
 	}), 1800)
@@ -371,8 +370,7 @@ func TestBitrateTargets(t *testing.T) {
 		t.Fatalf("expected bitrate budget error, got %v", err)
 	}
 
-	// Same budget without audio leaves 91 kbps for video.
-	btNoAudio, err := tp.bitrateTargets(makeSettings(func(s *EncodeSettings) {
+	btNoAudio, err := enc.bitrateTargets(makeSettings(func(s *Settings) {
 		s.TargetFilesize = 20
 		s.AudioBitrate = 96
 		s.NoAudio = true
@@ -423,11 +421,10 @@ func TestTonemapFiltersAndHDRBehavior(t *testing.T) {
 		t.Fatalf("expected nil tonemap for old ffmpeg without libzimg, got %+v", got)
 	}
 
-	// HDR input on ffmpeg 8 gets tonemapped and tagged bt709.
-	tpHDR, runner, _, _ := newTestTwoPass(t, "hdr.mp4", func(p map[string]any) {
+	encHDR, runner, _, _ := newTestEncoder(t, "hdr.mp4", func(p map[string]any) {
 		p["streams"].([]any)[0].(map[string]any)["color_transfer"] = "smpte2084"
 	})
-	if _, err := tpHDR.Run(context.Background(), makeSettings(nil), RunOptions{}); err != nil {
+	if _, err := encHDR.Run(context.Background(), makeSettings(nil), RunOptions{}); err != nil {
 		t.Fatalf("HDR run failed: %v", err)
 	}
 	pass2 := runner.calls[1]
@@ -438,13 +435,12 @@ func TestTonemapFiltersAndHDRBehavior(t *testing.T) {
 		t.Fatalf("expected bt709 tags in pass2: %v", pass2)
 	}
 
-	// Old ffmpeg with HDR warns and skips.
-	tpOldHDR, _, _, logs := newTestTwoPass(t, "hdr.mp4", func(p map[string]any) {
+	encOldHDR, _, _, logs := newTestEncoder(t, "hdr.mp4", func(p map[string]any) {
 		p["program_version"].(map[string]any)["version"] = "7.1"
 		p["streams"].([]any)[0].(map[string]any)["color_transfer"] = "arib-std-b67"
 	})
-	if tpOldHDR.Tonemap != nil || !strings.Contains(logs.String(), "HDR") {
-		t.Fatalf("expected HDR warning and nil tonemap, got tonemap=%v logs=%q", tpOldHDR.Tonemap, logs.String())
+	if encOldHDR.Tonemap != nil || !strings.Contains(logs.String(), "HDR") {
+		t.Fatalf("expected HDR warning and nil tonemap, got tonemap=%v logs=%q", encOldHDR.Tonemap, logs.String())
 	}
 }
 
@@ -481,8 +477,8 @@ func TestAvailableCodecsForOS(t *testing.T) {
 func TestRunAllCodecsPassBehavior(t *testing.T) {
 	for _, profile := range CodecProfiles {
 		t.Run(profile.Name, func(t *testing.T) {
-			tp, runner, _, _ := newTestTwoPass(t, "test.mp4", nil)
-			res, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+			enc, runner, _, _ := newTestEncoder(t, "test.mp4", nil)
+			res, err := enc.Run(context.Background(), makeSettings(func(s *Settings) {
 				s.Codec = profile.Name
 				if profile.Name == "vp9" {
 					s.Output = "output.webm"
@@ -500,7 +496,6 @@ func TestRunAllCodecsPassBehavior(t *testing.T) {
 				t.Fatalf("got %d calls / %d commands, want %d", len(runner.calls), len(res.Commands), wantPasses)
 			}
 
-			// Every pass enforces constant frame rate.
 			for _, args := range runner.calls {
 				if flagValue(t, args, "-fps_mode") != "cfr" {
 					t.Fatalf("expected -fps_mode cfr in %v", args)
@@ -512,7 +507,6 @@ func TestRunAllCodecsPassBehavior(t *testing.T) {
 				t.Fatalf("expected -c:v %s, got %v", profile.Encoder, last)
 			}
 
-			// Faststart on MP4 outputs only (never VP9/WebM, never pass 1).
 			hasFaststart := slices.Contains(last, "-movflags") && flagValue(t, last, "-movflags") == "+faststart"
 			if hasFaststart != (profile.Name != "vp9") {
 				t.Fatalf("faststart = %v for codec %s", hasFaststart, profile.Name)
@@ -521,7 +515,6 @@ func TestRunAllCodecsPassBehavior(t *testing.T) {
 				t.Fatalf("pass 1 should not include -movflags")
 			}
 
-			// VA-API uploads nv12 to GPU instead of setting -pix_fmt yuv420p.
 			if profile.VAAPI {
 				if slices.Contains(last, "-pix_fmt") {
 					t.Fatalf("VA-API should not set -pix_fmt: %v", last)
@@ -537,7 +530,6 @@ func TestRunAllCodecsPassBehavior(t *testing.T) {
 				t.Fatalf("expected -pix_fmt yuv420p for %s", profile.Name)
 			}
 
-			// Displayed commands must never leak the temporary stats folder.
 			for _, cmd := range res.Commands {
 				if strings.Contains(cmd, "ff4d-") || strings.Contains(cmd, "passlogfile") {
 					t.Fatalf("command leaked temp stats path: %s", cmd)
@@ -548,20 +540,18 @@ func TestRunAllCodecsPassBehavior(t *testing.T) {
 }
 
 func TestNVENCAndOldFFmpegPresetsAndVsync(t *testing.T) {
-	// Modern ffmpeg gets NVENC preset p7.
-	tp, runner, _, _ := newTestTwoPass(t, "test.mp4", nil)
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Codec = "h264_nvenc" }), RunOptions{}); err != nil {
+	enc, runner, _, _ := newTestEncoder(t, "test.mp4", nil)
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Codec = "h264_nvenc" }), RunOptions{}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if flagValue(t, runner.calls[0], "-preset") != "p7" {
 		t.Fatalf("expected -preset p7, got %v", runner.calls[0])
 	}
 
-	// FFmpeg 4.x uses -vsync cfr and omits NVENC -preset p7.
-	tpOld, runnerOld, _, _ := newTestTwoPass(t, "test.mp4", func(p map[string]any) {
+	encOld, runnerOld, _, _ := newTestEncoder(t, "test.mp4", func(p map[string]any) {
 		p["program_version"].(map[string]any)["version"] = "4.4.2"
 	})
-	if _, err := tpOld.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Codec = "h264_nvenc" }), RunOptions{}); err != nil {
+	if _, err := encOld.Run(context.Background(), makeSettings(func(s *Settings) { s.Codec = "h264_nvenc" }), RunOptions{}); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if flagValue(t, runnerOld.calls[0], "-vsync") != "cfr" {
@@ -585,8 +575,8 @@ func TestScalingCropAndAudioFilters(t *testing.T) {
 		{"50%", "0x0x1280x720", "scale=-2:360"},
 	}
 	for _, tc := range scaleCases {
-		tp, runner, _, _ := newTestTwoPass(t, "test.mp4", nil)
-		_, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+		enc, runner, _, _ := newTestEncoder(t, "test.mp4", nil)
+		_, err := enc.Run(context.Background(), makeSettings(func(s *Settings) {
 			s.Resolution = tc.res
 			s.Crop = tc.crop
 		}), RunOptions{})
@@ -599,8 +589,7 @@ func TestScalingCropAndAudioFilters(t *testing.T) {
 		}
 	}
 
-	// Audio mixing with selected streams.
-	tpMulti, runnerMulti, _, _ := newTestTwoPass(t, "test.mp4", func(p map[string]any) {
+	encMulti, runnerMulti, _, _ := newTestEncoder(t, "test.mp4", func(p map[string]any) {
 		streams := p["streams"].([]any)
 		streams = append(streams,
 			map[string]any{"codec_type": "audio", "bit_rate": "128000", "index": 2},
@@ -608,7 +597,7 @@ func TestScalingCropAndAudioFilters(t *testing.T) {
 		)
 		p["streams"] = streams
 	})
-	_, err := tpMulti.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+	_, err := encMulti.Run(context.Background(), makeSettings(func(s *Settings) {
 		s.Amix = true
 		s.AmixNormalize = true
 		s.AudioStreams = []int{0, 2}
@@ -627,24 +616,24 @@ func TestScalingCropAndAudioFilters(t *testing.T) {
 }
 
 func TestValidationErrors(t *testing.T) {
-	tp, _, _, _ := newTestTwoPass(t, "test.mp4", nil)
+	enc, _, _, _ := newTestEncoder(t, "test.mp4", nil)
 	cases := []struct {
 		name    string
-		mutate  func(*EncodeSettings)
+		mutate  func(*Settings)
 		wantMsg string
 	}{
-		{"target > input", func(s *EncodeSettings) { s.TargetFilesize = 51 }, "larger than the input file"},
-		{"odd resolution x264", func(s *EncodeSettings) { s.Resolution = "1280x721" }, "x264 needs an even width and height"},
-		{"odd height x265", func(s *EncodeSettings) { s.Codec = "x265"; s.Resolution = "721" }, "x265 needs an even width and height"},
-		{"bad resolution", func(s *EncodeSettings) { s.Resolution = "720p" }, "Invalid Resolution"},
-		{"zero percent", func(s *EncodeSettings) { s.Resolution = "0%" }, "Invalid Resolution"},
-		{"odd crop x265", func(s *EncodeSettings) { s.Codec = "x265"; s.Crop = "0x0x641x360" }, "x265 needs an even width and height"},
-		{"crop past right edge", func(s *EncodeSettings) { s.Crop = "0x0x1921x1080" }, "goes past the edge of the 1920x1080 video"},
-		{"audio track out of bounds", func(s *EncodeSettings) { s.AudioStreams = []int{3}; s.AudioStreamsSet = true }, "Audio track 3 doesn't exist"},
+		{"target > input", func(s *Settings) { s.TargetFilesize = 51 }, "larger than the input file"},
+		{"odd resolution x264", func(s *Settings) { s.Resolution = "1280x721" }, "x264 needs an even width and height"},
+		{"odd height x265", func(s *Settings) { s.Codec = "x265"; s.Resolution = "721" }, "x265 needs an even width and height"},
+		{"bad resolution", func(s *Settings) { s.Resolution = "720p" }, "Invalid Resolution"},
+		{"zero percent", func(s *Settings) { s.Resolution = "0%" }, "Invalid Resolution"},
+		{"odd crop x265", func(s *Settings) { s.Codec = "x265"; s.Crop = "0x0x641x360" }, "x265 needs an even width and height"},
+		{"crop past right edge", func(s *Settings) { s.Crop = "0x0x1921x1080" }, "goes past the edge of the 1920x1080 video"},
+		{"audio track out of bounds", func(s *Settings) { s.AudioStreams = []int{3}; s.AudioStreamsSet = true }, "Audio track 3 doesn't exist"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := tp.Run(context.Background(), makeSettings(tc.mutate), RunOptions{DryRun: true})
+			_, err := enc.Run(context.Background(), makeSettings(tc.mutate), RunOptions{DryRun: true})
 			var se *SettingError
 			if !errors.As(err, &se) || !strings.Contains(err.Error(), tc.wantMsg) {
 				t.Fatalf("got %v, want SettingError containing %q", err, tc.wantMsg)
@@ -660,16 +649,16 @@ func TestX265StatsPathEscapingAndPassReuse(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 
-	tp, runner, _, _ := newTestTwoPass(t, "test.mp4", nil)
+	enc, runner, _, _ := newTestEncoder(t, "test.mp4", nil)
 	dir := t.TempDir()
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Codec = "x265" }), RunOptions{LogDir: dir}); err != nil {
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Codec = "x265" }), RunOptions{LogDir: dir}); err != nil {
 		t.Fatalf("first run: %v", err)
 	}
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Codec = "x265"; s.TargetFilesize = 8 }), RunOptions{LogDir: dir, ReuseFirstPass: true}); err != nil {
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Codec = "x265"; s.TargetFilesize = 8 }), RunOptions{LogDir: dir, ReuseFirstPass: true}); err != nil {
 		t.Fatalf("reuse run: %v", err)
 	}
 	if len(runner.calls) != 3 {
-		t.Fatalf("expected 3 total ffmpeg calls (pass1, pass2, reused pass2), got %d", len(runner.calls))
+		t.Fatalf("expected 3 total ffmpeg calls, got %d", len(runner.calls))
 	}
 	p1 := flagValue(t, runner.calls[0], "-x265-params")
 	p3 := flagValue(t, runner.calls[2], "-x265-params")
@@ -680,14 +669,14 @@ func TestX265StatsPathEscapingAndPassReuse(t *testing.T) {
 
 func TestCommandForDisplayQuoting(t *testing.T) {
 	args := []string{"-i", `C:\Videos\my clip.mp4`, "-filter_complex", "[0]scale=1280:-2[s0]", "-metadata", `title="x"`, "/dev/null"}
-	unix := CommandForDisplayOS(args, "darwin")
+	unix := commandForDisplayOS(args, "darwin")
 	wantUnix := `ffmpeg -i 'C:\Videos\my clip.mp4' -filter_complex '[0]scale=1280:-2[s0]' -metadata 'title="x"' /dev/null`
 	if unix != wantUnix {
 		t.Fatalf("unix:\n got: %s\nwant: %s", unix, wantUnix)
 	}
 
 	winArgs := append(append([]string(nil), args[:len(args)-1]...), "NUL")
-	win := CommandForDisplayOS(winArgs, "windows")
+	win := commandForDisplayOS(winArgs, "windows")
 	wantWin := `ffmpeg -i "C:\Videos\my clip.mp4" -filter_complex "[0]scale=1280:-2[s0]" -metadata "title=\"x\"" NUL`
 	if win != wantWin {
 		t.Fatalf("windows:\n got: %s\nwant: %s", win, wantWin)
@@ -695,10 +684,10 @@ func TestCommandForDisplayQuoting(t *testing.T) {
 }
 
 func TestOutputFilenameDirectoryAndSuffixFix(t *testing.T) {
-	tp, _, _, logs := newTestTwoPass(t, "my clip.mp4", nil)
+	enc, _, _, logs := newTestEncoder(t, "my clip.mp4", nil)
 	dir := t.TempDir()
 
-	resDir, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Output = dir }), RunOptions{DryRun: true})
+	resDir, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Output = dir }), RunOptions{DryRun: true})
 	if err != nil {
 		t.Fatalf("dir output: %v", err)
 	}
@@ -706,7 +695,7 @@ func TestOutputFilenameDirectoryAndSuffixFix(t *testing.T) {
 		t.Fatalf("unexpected generated filename: %s", resDir.OutputFilename)
 	}
 
-	resFix, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+	resFix, err := enc.Run(context.Background(), makeSettings(func(s *Settings) {
 		s.Output = filepath.Join(dir, "out.mp4")
 		s.Codec = "vp9"
 	}), RunOptions{DryRun: true})
@@ -722,8 +711,8 @@ func TestRunLoopRetriesAndReusesFirstPass(t *testing.T) {
 	sizes := []int64{15 * 1024 * 1024, 12 * 1024 * 1024, 9 * 1024 * 1024}
 	sizeIdx := 0
 
-	tp, runner, stdout, _ := newTestTwoPass(t, "test.mp4", nil, func(o *Options, _ *fakeRunner) {
-		o.FileSize = func(string) (int64, error) {
+	enc, runner, stdout, _ := newTestEncoder(t, "test.mp4", nil, func(o *encoderOptions, _ *fakeRunner) {
+		o.fileSize = func(string) (int64, error) {
 			sz := sizes[sizeIdx]
 			sizeIdx++
 			return sz, nil
@@ -732,7 +721,7 @@ func TestRunLoopRetriesAndReusesFirstPass(t *testing.T) {
 
 	dir := t.TempDir()
 	var passEvents []string
-	res, err := RunLoop(context.Background(), tp, makeSettings(func(s *EncodeSettings) {
+	res, err := RunLoop(context.Background(), enc, makeSettings(func(s *Settings) {
 		s.TargetFilesize = 10
 		s.Output = filepath.Join(dir, "out.mp4")
 	}), false, func(passName, _ string) {
@@ -744,12 +733,10 @@ func TestRunLoopRetriesAndReusesFirstPass(t *testing.T) {
 	if math.Abs(res.OutputFilesize-9) > 0.01 {
 		t.Fatalf("OutputFilesize = %v, want 9", res.OutputFilesize)
 	}
-	// Attempt 1 runs pass1 + pass2; attempts 2 and 3 reuse pass1 and run only pass2.
 	wantPasses := []string{"first", "second", "second", "second"}
 	if !reflect.DeepEqual(passEvents, wantPasses) || len(runner.calls) != 4 {
 		t.Fatalf("passes = %v (calls=%d), want %v", passEvents, len(runner.calls), wantPasses)
 	}
-	// Every call shared one stats directory and it was deleted after RunLoop finished.
 	logDir := filepath.Dir(flagValue(t, runner.calls[0], "-passlogfile"))
 	if _, err := os.Stat(logDir); !os.IsNotExist(err) {
 		t.Fatalf("expected temp log dir %s to be deleted", logDir)
@@ -760,10 +747,10 @@ func TestRunLoopRetriesAndReusesFirstPass(t *testing.T) {
 }
 
 func TestRunLoopApproxStopsAfterFirstAttempt(t *testing.T) {
-	tp, runner, _, _ := newTestTwoPass(t, "test.mp4", nil, func(o *Options, _ *fakeRunner) {
-		o.FileSize = func(string) (int64, error) { return 15 * 1024 * 1024, nil }
+	enc, runner, _, _ := newTestEncoder(t, "test.mp4", nil, func(o *encoderOptions, _ *fakeRunner) {
+		o.fileSize = func(string) (int64, error) { return 15 * 1024 * 1024, nil }
 	})
-	res, err := RunLoop(context.Background(), tp, makeSettings(func(s *EncodeSettings) { s.TargetFilesize = 10 }), true, nil)
+	res, err := RunLoop(context.Background(), enc, makeSettings(func(s *Settings) { s.TargetFilesize = 10 }), true, nil)
 	if err != nil {
 		t.Fatalf("RunLoop approx: %v", err)
 	}
@@ -772,22 +759,22 @@ func TestRunLoopApproxStopsAfterFirstAttempt(t *testing.T) {
 	}
 }
 
-func TestFFmpegFailureReturnsFFmpegErrorWithHint(t *testing.T) {
+func TestFFmpegFailureReturnsPlainTextFFmpegErrorWithHint(t *testing.T) {
 	boom := errors.New("exit status 1")
-	tp, _, _, _ := newTestTwoPass(t, "test.mp4", nil, func(_ *Options, r *fakeRunner) {
+	enc, _, _, _ := newTestEncoder(t, "test.mp4", nil, func(_ *encoderOptions, r *fakeRunner) {
 		r.runErr = func(int, []string) error { return boom }
 	})
-	_, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Codec = "h264_vaapi" }), RunOptions{})
+	_, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Codec = "h264_vaapi" }), RunOptions{})
 	var ffErr *FFmpegError
 	if !errors.As(err, &ffErr) {
 		t.Fatalf("expected FFmpegError, got %v", err)
 	}
-	if !errors.Is(err, boom) || ffErr.PassName != "single" || !strings.Contains(ffErr.Error(), "vainfo") {
+	if !errors.Is(err, boom) || ffErr.PassName != "single" || !strings.Contains(ffErr.Error(), "vainfo") || strings.Contains(ffErr.Error(), "\033[") {
 		t.Fatalf("unexpected FFmpegError: %v", ffErr)
 	}
 }
 
-func TestFormatCommands(t *testing.T) {
+func TestFormatCommandsAndSuccessMessage(t *testing.T) {
 	one := FormatCommands([]string{"ffmpeg -i a.mp4 out.mp4"})
 	if !strings.Contains(one, "as a plain FFmpeg command:\n\nffmpeg -i a.mp4 out.mp4") {
 		t.Fatalf("unexpected single command format: %s", one)
@@ -796,22 +783,25 @@ func TestFormatCommands(t *testing.T) {
 	if !strings.Contains(two, "runs FFmpeg twice):\n\nffmpeg -pass 1\n\nffmpeg -pass 2") {
 		t.Fatalf("unexpected two-pass format: %s", two)
 	}
+	msg := SuccessMessage(Result{OutputFilename: "output.mp4", OutputFilesize: 4.567})
+	if !strings.Contains(msg, "Your compressed video file (4.57MB) is located at ") {
+		t.Fatalf("unexpected SuccessMessage: %s", msg)
+	}
 }
 
 func TestFramerateAspectRatioAndContextCancellation(t *testing.T) {
-	tp, runner, _, logs := newTestTwoPass(t, "test.mp4", nil)
+	enc, runner, _, logs := newTestEncoder(t, "test.mp4", nil)
 
-	// Lower framerate applies -r to both passes; higher framerate warns and keeps source.
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) { s.Framerate = 15 }), RunOptions{}); err != nil {
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) { s.Framerate = 15 }), RunOptions{}); err != nil {
 		t.Fatalf("lower fps run: %v", err)
 	}
 	if flagValue(t, runner.calls[0], "-r") != "15" || flagValue(t, runner.calls[1], "-r") != "15" {
 		t.Fatalf("expected -r 15 on both passes")
 	}
 
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) {
 		s.Framerate = 60
-		s.Resolution = "1280x800" // 16:10 mismatch against 16:9
+		s.Resolution = "1280x800"
 		s.Verbose = true
 	}), RunOptions{}); err != nil {
 		t.Fatalf("higher fps run: %v", err)
@@ -824,8 +814,7 @@ func TestFramerateAspectRatioAndContextCancellation(t *testing.T) {
 		t.Fatalf("missing expected warnings: %s", logs.String())
 	}
 
-	// Empty explicit audio streams drops audio cleanly.
-	if _, err := tp.Run(context.Background(), makeSettings(func(s *EncodeSettings) {
+	if _, err := enc.Run(context.Background(), makeSettings(func(s *Settings) {
 		s.AudioStreams = []int{}
 		s.AudioStreamsSet = true
 	}), RunOptions{}); err != nil {
@@ -836,13 +825,12 @@ func TestFramerateAspectRatioAndContextCancellation(t *testing.T) {
 		t.Fatalf("expected no audio map when astreams is explicitly empty: %v", last)
 	}
 
-	// Context cancellation stops immediately and returns context.Canceled instead of FFmpegError.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	tpCancel, _, _, _ := newTestTwoPass(t, "test.mp4", nil, func(_ *Options, r *fakeRunner) {
+	encCancel, _, _, _ := newTestEncoder(t, "test.mp4", nil, func(_ *encoderOptions, r *fakeRunner) {
 		r.runErr = func(int, []string) error { return ctx.Err() }
 	})
-	_, err := tpCancel.Run(ctx, makeSettings(nil), RunOptions{})
+	_, err := encCancel.Run(ctx, makeSettings(nil), RunOptions{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
 	}
@@ -870,7 +858,6 @@ func TestRealEncodeLandsUnderTarget(t *testing.T) {
 	dir := t.TempDir()
 	clip := filepath.Join(dir, "clip.mp4")
 
-	// Generate a 2-second noisy test pattern with tone so compression is non-trivial.
 	gen := exec.Command(
 		"ffmpeg", "-y",
 		"-f", "lavfi", "-i", "testsrc=duration=2:size=640x360:rate=30",
@@ -884,12 +871,12 @@ func TestRealEncodeLandsUnderTarget(t *testing.T) {
 		t.Fatalf("generate test clip: %v\n%s", err, out)
 	}
 
-	tp, err := New(context.Background(), clip)
+	enc, err := New(context.Background(), clip)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	outPath := filepath.Join(dir, "small.mp4")
-	res, err := RunLoop(context.Background(), tp, EncodeSettings{
+	res, err := RunLoop(context.Background(), enc, Settings{
 		TargetFilesize: 0.5,
 		Output:         outPath,
 		Codec:          "x264",

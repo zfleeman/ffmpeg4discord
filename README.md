@@ -72,7 +72,7 @@ ff4d --from 00:00:10 --to 00:00:30 -s 10 cool_clip.mp4
 | `--config` | off | `--config config.json` | Path to a JSON file containing saved settings. Explicit CLI flags always override config values. See [JSON Configuration](#json-configuration). |
 | `--no-config` | `false` | `--no-config` | Skip loading any default configuration file. Cannot be combined with `--config`. |
 | `--web` | `false` | `--web` | Launch the local Web UI in your browser. See [Web UI](#web-ui). |
-| `-p`, `--port` | random (5000–6000) | `-p 5333` | Port for the local Web UI server. |
+| `-p`, `--port` | OS-assigned free port | `-p 5333` | Port for the local Web UI server. Falls back to an available port if taken. |
 
 ### File Name Formatting
 

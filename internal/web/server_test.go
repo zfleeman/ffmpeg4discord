@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 	"github.com/zfleeman/ffmpeg4discord/internal/version"
 )
 
@@ -63,18 +64,14 @@ func makeWebFixture(
 	}
 
 	var logs bytes.Buffer
-	tp, err := twopass.NewWithOptions(context.Background(), videoPath, twopass.Options{
-		Runner: stubRunner{probeJSON: raw},
-		GOOS:   "linux",
-		Logger: log.New(&logs, "", 0),
-	})
+	enc, err := encode.NewWithRunner(context.Background(), videoPath, stubRunner{probeJSON: raw})
 	if err != nil {
-		t.Fatalf("NewWithOptions: %v", err)
+		t.Fatalf("NewWithRunner: %v", err)
 	}
 
 	if runLoop == nil {
-		runLoop = func(_ context.Context, _ *twopass.TwoPass, _ twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
-			return twopass.EncodeResult{
+		runLoop = func(_ context.Context, _ *encode.Encoder, _ encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
+			return encode.Result{
 				OutputFilename: filepath.Join(dir, "out.mp4"),
 				OutputFilesize: 5,
 				Commands:       []string{`ffmpeg -i "a b.mp4" out.mp4`},
@@ -82,13 +79,13 @@ func makeWebFixture(
 		}
 	}
 
-	defaults := twopass.EncodeSettings{
+	defaults := encode.Settings{
 		TargetFilesize: 10,
 		Output:         dir,
 		Codec:          "x264",
 	}
-	srv := NewServer(tp, defaults, false, version.Info{Current: "0.1.9", Latest: "0.1.9"}, ServerOptions{
-		Codecs:  twopass.AvailableCodecsForOS("linux"),
+	srv := NewServer(enc, defaults, false, version.Info{Current: "0.1.9", Latest: "0.1.9"}, ServerOptions{
+		Codecs:  encode.AvailableCodecsForOS("linux"),
 		RunLoop: runLoop,
 		Logger:  log.New(&logs, "", 0),
 	})
@@ -153,7 +150,6 @@ func TestIndexVideoAndIdleStatus(t *testing.T) {
 		}
 	}
 
-	// Verify SOURCE JSON injected by html/template matches SourceFacts.
 	m := regexp.MustCompile(`const SOURCE = (\{.*\});`).FindStringSubmatch(body)
 	if m == nil {
 		t.Fatalf("SOURCE JSON not found in page")
@@ -166,7 +162,6 @@ func TestIndexVideoAndIdleStatus(t *testing.T) {
 		t.Fatalf("unexpected SOURCE facts: %+v", facts)
 	}
 
-	// /video serves only the input file; sibling files return 404.
 	vRec := doReq(h, http.MethodGet, "/video", nil)
 	if vRec.Code != http.StatusOK || vRec.Body.String() != "video bytes" {
 		t.Fatalf("GET /video: code=%d body=%q", vRec.Code, vRec.Body.String())
@@ -175,7 +170,6 @@ func TestIndexVideoAndIdleStatus(t *testing.T) {
 		t.Fatalf("expected 404 for sibling file, got %d", secretRec.Code)
 	}
 
-	// /status starts idle.
 	sRec := doReq(h, http.MethodGet, "/status", nil)
 	if strings.TrimSpace(sRec.Body.String()) != `{"state":"idle"}` {
 		t.Fatalf("GET /status = %s", sRec.Body.String())
@@ -183,14 +177,14 @@ func TestIndexVideoAndIdleStatus(t *testing.T) {
 }
 
 func TestEncodeSuccessBannerAndHTMLQuoting(t *testing.T) {
-	var capturedSettings twopass.EncodeSettings
+	var capturedSettings encode.Settings
 	var capturedApprox bool
 	var dir string
 	var srv *Server
-	srv, _, dir = makeWebFixture(t, nil, func(_ context.Context, _ *twopass.TwoPass, settings twopass.EncodeSettings, approx bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
+	srv, _, dir = makeWebFixture(t, nil, func(_ context.Context, _ *encode.Encoder, settings encode.Settings, approx bool, _ encode.PassCallback) (encode.Result, error) {
 		capturedSettings = settings
 		capturedApprox = approx
-		return twopass.EncodeResult{
+		return encode.Result{
 			OutputFilename: filepath.Join(dir, "out.mp4"),
 			OutputFilesize: 5,
 			Commands:       []string{`ffmpeg -i "a b.mp4" out.mp4`},
@@ -203,7 +197,7 @@ func TestEncodeSuccessBannerAndHTMLQuoting(t *testing.T) {
 		"endTime":   {"40.5"},
 		"framerate": {"30"},
 		"approx":    {"True"},
-		"output":    {`"` + filepath.Join(dir, "out.mp4") + `"`}, // Windows Explorer pasted quotes
+		"output":    {`"` + filepath.Join(dir, "out.mp4") + `"`},
 	}))
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
 		t.Fatalf("POST /encode: code=%d location=%q", rec.Code, rec.Header().Get("Location"))
@@ -235,12 +229,12 @@ func TestEncodeValidationAndConflict(t *testing.T) {
 	var mu sync.Mutex
 	var dir string
 	var srv *Server
-	srv, _, dir = makeWebFixture(t, nil, func(_ context.Context, _ *twopass.TwoPass, _ twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
+	srv, _, dir = makeWebFixture(t, nil, func(_ context.Context, _ *encode.Encoder, _ encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
 		mu.Lock()
 		calls++
 		mu.Unlock()
 		<-gate
-		return twopass.EncodeResult{OutputFilename: filepath.Join(dir, "out.mp4"), OutputFilesize: 5}, nil
+		return encode.Result{OutputFilename: filepath.Join(dir, "out.mp4"), OutputFilesize: 5}, nil
 	})
 	h := srv.Handler()
 
@@ -273,7 +267,6 @@ func TestEncodeValidationAndConflict(t *testing.T) {
 		})
 	}
 
-	// Start a real background encode, then confirm a second POST returns 409 Conflict.
 	rec1 := doReq(h, http.MethodPost, "/encode", baseForm(dir, nil))
 	if rec1.Code != http.StatusSeeOther {
 		t.Fatalf("first encode: code=%d", rec1.Code)
@@ -315,13 +308,11 @@ func TestMultiTrackAudioLabelsAndValidation(t *testing.T) {
 		t.Fatalf("expected named second audio track '1: Mic' on page")
 	}
 
-	// Must check at least one audio stream when include_audio is on.
 	rec := doReq(h, http.MethodPost, "/encode", baseForm(dir, nil))
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Check at least one of the Audio Streams") {
 		t.Fatalf("expected missing astreams error, got code=%d", rec.Code)
 	}
 
-	// Turning off include_audio allows none checked.
 	recNoAudio := doReq(h, http.MethodPost, "/encode", baseForm(dir, map[string][]string{"include_audio": nil}))
 	if recNoAudio.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303 without audio, got %d", recNoAudio.Code)
@@ -335,14 +326,14 @@ func TestEncodeFailureStates(t *testing.T) {
 		err      error
 		wantPage string
 	}{
-		{"setting error", &twopass.SettingError{Msg: "Target file size of 8.00 MiB is too small"}, "Target file size of 8.00 MiB is too small"},
-		{"ffmpeg error", &twopass.FFmpegError{PassName: "first", Command: "ffmpeg"}, "Its error message is in the terminal running ff4d"},
+		{"setting error", &encode.SettingError{Msg: "Target file size of 8.00 MiB is too small"}, "Target file size of 8.00 MiB is too small"},
+		{"ffmpeg error", &encode.FFmpegError{PassName: "first", Command: "ffmpeg"}, "Its error message is in the terminal running ff4d"},
 		{"unexpected error", errors.New("surprise"), "Something went wrong while encoding"},
 	}
 	for _, tc := range errCases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv, _, dir := makeWebFixture(t, nil, func(_ context.Context, _ *twopass.TwoPass, _ twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
-				return twopass.EncodeResult{}, tc.err
+			srv, _, dir := makeWebFixture(t, nil, func(_ context.Context, _ *encode.Encoder, _ encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
+				return encode.Result{}, tc.err
 			})
 			h := srv.Handler()
 			doReq(h, http.MethodPost, "/encode", baseForm(dir, nil))
@@ -384,26 +375,24 @@ func TestProgressSecondsAndJobStatus(t *testing.T) {
 		}
 	}
 
-	// Multi-pass + retry status calculations.
 	progress := filepath.Join(dir, "progress.txt")
 	if err := os.WriteFile(progress, []byte("out_time_us=15000000\n"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	job := NewEncodeJob(FormValues{}, 30, "x264", nil, nil)
+	job := newEncodeJob(FormValues{}, 30, "x264", nil, nil)
 	job.StartPass("first", progress)
 	job.StartPass("second", progress)
-	job.StartPass("second", progress) // retry reusing first pass
+	job.StartPass("second", progress)
 
 	st := job.Status()
 	if st.Percent == nil || *st.Percent != 75 || st.Label != "Attempt 2, since the last one was over the target. Second pass: 50%" {
 		t.Fatalf("unexpected retry status: %+v (pct=%v)", st, st.Percent)
 	}
 
-	// VP9 / AV1 first pass without out_time_us shows explanatory message.
 	naFile := filepath.Join(dir, "na.txt")
 	_ = os.WriteFile(naFile, []byte("out_time_us=N/A\n"), 0o600)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	vp9Job := NewEncodeJob(FormValues{}, 30, "vp9", func() time.Time { return now }, nil)
+	vp9Job := newEncodeJob(FormValues{}, 30, "vp9", func() time.Time { return now }, nil)
 	vp9Job.StartPass("first", naFile)
 	now = now.Add(12400 * time.Millisecond)
 
@@ -414,23 +403,23 @@ func TestProgressSecondsAndJobStatus(t *testing.T) {
 	}
 }
 
-func TestAmixModesBlankOptionalsAndServerShutdown(t *testing.T) {
-	var lastSettings twopass.EncodeSettings
+func TestAmixModesPortFallbackAndServerShutdown(t *testing.T) {
+	var lastSettings encode.Settings
 	var dir string
 	var srv *Server
-	srv, _, dir = makeWebFixture(t, nil, func(_ context.Context, _ *twopass.TwoPass, settings twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
+	var logs *bytes.Buffer
+	srv, logs, dir = makeWebFixture(t, nil, func(_ context.Context, _ *encode.Encoder, settings encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
 		lastSettings = settings
-		return twopass.EncodeResult{OutputFilename: filepath.Join(dir, "out.mp4"), OutputFilesize: 4}, nil
+		return encode.Result{OutputFilename: filepath.Join(dir, "out.mp4"), OutputFilesize: 4}, nil
 	})
 	h := srv.Handler()
 
-	// Blank optional fields keep defaults/source bitrate; mix_normalize turns on both flags.
 	rec := doReq(h, http.MethodPost, "/encode", baseForm(dir, map[string][]string{
 		"framerate":  {""},
 		"audio_br":   {""},
 		"resolution": {"50%"},
 		"amix_mode":  {"mix_normalize"},
-		"astreams":   {"0", "²"}, // non-ASCII digit ignored cleanly
+		"astreams":   {"0", "²"},
 	}))
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303, got %d", rec.Code)
@@ -440,15 +429,35 @@ func TestAmixModesBlankOptionalsAndServerShutdown(t *testing.T) {
 		t.Fatalf("unexpected settings: %+v", lastSettings)
 	}
 
-	// ListenAndServe shuts down cleanly when context is cancelled.
+	// Asking for an already-bound port falls back cleanly to an OS-assigned free port.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen busy port: %v", err)
+	}
+	defer busy.Close()
+	busyPort := busy.Addr().(*net.TCPAddr).Port
+
+	ln, err := srv.Listen(busyPort)
+	if err != nil {
+		t.Fatalf("Listen fallback failed: %v", err)
+	}
+	if ln.Addr().(*net.TCPAddr).Port == busyPort {
+		_ = ln.Close()
+		t.Fatalf("expected fallback port different from busy port %d", busyPort)
+	}
+	if !strings.Contains(logs.String(), "already in use") {
+		_ = ln.Close()
+		t.Fatalf("expected busy port warning, got: %s", logs.String())
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- srv.ListenAndServe(ctx, 0, nil)
+		done <- srv.Serve(ctx, ln, nil)
 	}()
 	time.Sleep(30 * time.Millisecond)
 	cancel()
 	if err := <-done; err != nil {
-		t.Fatalf("ListenAndServe returned unexpected error on shutdown: %v", err)
+		t.Fatalf("Serve returned unexpected error on shutdown: %v", err)
 	}
 }

@@ -1,10 +1,11 @@
-package twopass
+package encode
 
 import (
 	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +14,7 @@ import (
 	"strings"
 )
 
-// Runner abstracts invoking ffprobe and ffmpeg so unit tests can inspect exact arguments without running them.
+// Runner abstracts invoking ffprobe and ffmpeg so tests can inspect exact arguments without spawning processes.
 type Runner interface {
 	Probe(ctx context.Context, filename string) ([]byte, error)
 	RunFFmpeg(ctx context.Context, args []string) error
@@ -73,11 +74,6 @@ func lastNonEmptyLine(text string) string {
 	return ""
 }
 
-// Red wraps a terminal message in ANSI red after trimming leading/trailing blank lines.
-func Red(text string) string {
-	return "\033[31m" + strings.TrimSpace(text) + "\033[0m"
-}
-
 // FormatCommands formats the copy-pasteable FFmpeg commands shown to the user after an encode or dry run.
 func FormatCommands(commands []string) string {
 	header := "Here's what this encode looks like as plain FFmpeg commands (a two-pass encode runs FFmpeg twice):"
@@ -88,13 +84,22 @@ func FormatCommands(commands []string) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// CommandForDisplay quotes an ffmpeg argument list so the user can paste it straight into their terminal.
-func CommandForDisplay(args []string) string {
-	return CommandForDisplayOS(args, runtime.GOOS)
+// SuccessMessage formats the completion message shared by CLI and Web UI.
+func SuccessMessage(res Result) string {
+	absPath, err := filepath.Abs(res.OutputFilename)
+	if err != nil {
+		absPath = res.OutputFilename
+	}
+	size := math.Round(res.OutputFilesize*100) / 100
+	return fmt.Sprintf("Your compressed video file (%gMB) is located at %s", size, absPath)
 }
 
-// CommandForDisplayOS formats args with POSIX single-quoting on Unix or double-quoting on Windows.
-func CommandForDisplayOS(args []string, goos string) string {
+// CommandForDisplay quotes an ffmpeg argument list so the user can paste it straight into their terminal.
+func CommandForDisplay(args []string) string {
+	return commandForDisplayOS(args, runtime.GOOS)
+}
+
+func commandForDisplayOS(args []string, goos string) string {
 	full := make([]string, 0, len(args)+1)
 	full = append(full, "ffmpeg")
 	full = append(full, args...)
@@ -251,7 +256,6 @@ func buildPass2Args(in passBuildInput) []string {
 
 	args = append(args, "-ss", in.startTS, "-to", in.endTS, "-i", in.inputFile)
 
-	// Build filter_complex from video filters (plus VA-API upload) and optional amix audio filter.
 	videoFilters := append([]string(nil), in.videoFilters...)
 	if in.codec.VAAPI {
 		videoFilters = append(videoFilters, "format=nv12", "hwupload")
@@ -322,7 +326,7 @@ func buildPass2Args(in passBuildInput) []string {
 	if in.audioMap != "" {
 		args = append(args,
 			"-c:a", audioEncoderForCodec(in.codecName),
-			"-b:a", strconv.FormatInt(int64(mathRound(in.audioBitrate)), 10),
+			"-b:a", strconv.FormatInt(int64(math.Round(in.audioBitrate)), 10),
 			"-ac", "2", // downmix surround tracks to stereo
 		)
 	}
@@ -396,11 +400,4 @@ func audioEncoderForCodec(codec string) string {
 	default:
 		return "aac"
 	}
-}
-
-func mathRound(v float64) float64 {
-	if v >= 0 {
-		return float64(int64(v + 0.5))
-	}
-	return float64(int64(v - 0.5))
 }

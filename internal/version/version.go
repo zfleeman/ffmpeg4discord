@@ -52,11 +52,10 @@ func CurrentVersion() string {
 // Network errors, timeouts, and rate limits are ignored so startup is never blocked.
 func Check(ctx context.Context) Info {
 	client := &http.Client{Timeout: CheckTimeout}
-	return CheckWithClient(ctx, client, LatestReleaseAPI, CurrentVersion())
+	return checkWithClient(ctx, client, LatestReleaseAPI, CurrentVersion())
 }
 
-// CheckWithClient is Check with injectable HTTP client, endpoint, and current version for tests.
-func CheckWithClient(ctx context.Context, client *http.Client, apiURL, current string) Info {
+func checkWithClient(ctx context.Context, client *http.Client, apiURL, current string) Info {
 	info := Info{
 		Current:    strings.TrimPrefix(current, "v"),
 		ReleaseURL: ReleasesPageURL,

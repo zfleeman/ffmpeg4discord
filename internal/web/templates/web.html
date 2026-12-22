@@ -399,7 +399,7 @@
             return input.value.trim() === '' ? null : Number(input.value);
         }
 
-        // The clip length and the kbps for audio and video, with the same math as bitrateTargets() in twopass.go.
+        // The clip length and the kbps for audio and video, with the same math as bitrateTargets() in encoder.go.
         // Returns null while the times, file size, or audio bitrate aren't usable.
         function bitrateBudget() {
             const start = Number(startTimeInput.value);

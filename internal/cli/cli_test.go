@@ -6,26 +6,25 @@ import (
 	"errors"
 	"flag"
 	"log"
-	"net"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 )
 
-func testOptions(t *testing.T) (ParseOptions, *bytes.Buffer) {
+func testOptions(t *testing.T) (parseOptions, *bytes.Buffer) {
 	t.Helper()
 	var logs bytes.Buffer
-	return ParseOptions{
-		GOOS: "linux",
-		UserConfigDir: func() (string, error) {
+	return parseOptions{
+		goos: "linux",
+		userConfigDir: func() (string, error) {
 			return t.TempDir(), nil
 		},
-		IsPortInUse: func(int) bool { return false },
-		RandPort:    func() int { return 5432 },
-		Stderr:      &bytes.Buffer{},
-		Logger:      log.New(&logs, "", 0),
+		stderr: &bytes.Buffer{},
+		logger: log.New(&logs, "", 0),
 	}, &logs
 }
 
@@ -44,7 +43,7 @@ func writeConfigFile(t *testing.T, dir, name string, data map[string]any) string
 
 func TestParseRequiresFilename(t *testing.T) {
 	opts, _ := testOptions(t)
-	_, err := ParseWithOptions([]string{"--no-config"}, opts)
+	_, err := parseWithOptions([]string{"--no-config"}, opts)
 	if err == nil || !strings.Contains(err.Error(), "missing input filename") {
 		t.Fatalf("expected missing filename error, got %v", err)
 	}
@@ -52,7 +51,7 @@ func TestParseRequiresFilename(t *testing.T) {
 
 func TestParseHintWhenFlagsFollowFilename(t *testing.T) {
 	opts, _ := testOptions(t)
-	_, err := ParseWithOptions([]string{"clip.mp4", "-s", "10"}, opts)
+	_, err := parseWithOptions([]string{"clip.mp4", "-s", "10"}, opts)
 	if err == nil || !strings.Contains(err.Error(), "flags must come before the filename") {
 		t.Fatalf("expected flag-order hint, got %v", err)
 	}
@@ -60,7 +59,7 @@ func TestParseHintWhenFlagsFollowFilename(t *testing.T) {
 
 func TestParseRejectsExtraPositionals(t *testing.T) {
 	opts, _ := testOptions(t)
-	_, err := ParseWithOptions([]string{"a.mp4", "b.mp4"}, opts)
+	_, err := parseWithOptions([]string{"a.mp4", "b.mp4"}, opts)
 	if err == nil || !strings.Contains(err.Error(), "expected 1 input filename") {
 		t.Fatalf("expected extra positional error, got %v", err)
 	}
@@ -69,8 +68,8 @@ func TestParseRejectsExtraPositionals(t *testing.T) {
 func TestParseHelpReturnsErrHelp(t *testing.T) {
 	opts, _ := testOptions(t)
 	var stderr bytes.Buffer
-	opts.Stderr = &stderr
-	_, err := ParseWithOptions([]string{"--help"}, opts)
+	opts.stderr = &stderr
+	_, err := parseWithOptions([]string{"--help"}, opts)
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
@@ -81,15 +80,17 @@ func TestParseHelpReturnsErrHelp(t *testing.T) {
 
 func TestParseDefaults(t *testing.T) {
 	opts, _ := testOptions(t)
-	args, err := ParseWithOptions([]string{"--no-config", "file.mp4"}, opts)
+	args, err := parseWithOptions([]string{"--no-config", "file.mp4"}, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := Args{
-		Filename:       "file.mp4",
-		TargetFilesize: 20,
-		AudioBitrate:   96,
-		Codec:          "x264",
+		Filename: "file.mp4",
+		Settings: encode.Settings{
+			TargetFilesize: 20,
+			AudioBitrate:   96,
+			Codec:          "x264",
+		},
 	}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("got %+v, want %+v", args, want)
@@ -120,32 +121,34 @@ func TestParseOptionalFlags(t *testing.T) {
 		"--no-config",
 		"file.mp4",
 	}
-	args, err := ParseWithOptions(argv, opts)
+	args, err := parseWithOptions(argv, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := Args{
-		Filename:        "file.mp4",
-		Output:          "outdir",
-		FilenameTimes:   true,
-		Approx:          true,
-		DryRun:          true,
-		Start:           "00:01:00",
-		End:             "00:02:00",
-		TargetFilesize:  15.5,
-		AudioBitrate:    128,
-		Codec:           "vp9",
-		Verbose:         true,
-		Crop:            "10x10x100x100",
-		Resolution:      "1280x720",
-		Framerate:       30,
-		NoAudio:         true,
-		Amix:            true, // implied by --amix-normalize
-		AmixNormalize:   true,
-		AudioStreams:    []int{0, 2},
-		AudioStreamsSet: true,
-		Web:             true,
-		Port:            5050,
+		Filename: "file.mp4",
+		Approx:   true,
+		DryRun:   true,
+		Web:      true,
+		Port:     5050,
+		Settings: encode.Settings{
+			Output:          "outdir",
+			FilenameTimes:   true,
+			Start:           "00:01:00",
+			End:             "00:02:00",
+			TargetFilesize:  15.5,
+			AudioBitrate:    128,
+			Codec:           "vp9",
+			Verbose:         true,
+			Crop:            "10x10x100x100",
+			Resolution:      "1280x720",
+			Framerate:       30,
+			NoAudio:         true,
+			Amix:            true, // implied by --amix-normalize
+			AmixNormalize:   true,
+			AudioStreams:    []int{0, 2},
+			AudioStreamsSet: true,
+		},
 	}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("got  %+v\nwant %+v", args, want)
@@ -154,10 +157,10 @@ func TestParseOptionalFlags(t *testing.T) {
 
 func TestParseRejectsUnknownCodecAndPlatformMismatch(t *testing.T) {
 	opts, _ := testOptions(t)
-	opts.GOOS = "linux"
+	opts.goos = "linux"
 
 	for _, codec := range []string{"invalid_codec", "h264_videotoolbox", "h264_amf"} {
-		_, err := ParseWithOptions([]string{"--no-config", "-c", codec, "file.mp4"}, opts)
+		_, err := parseWithOptions([]string{"--no-config", "-c", codec, "file.mp4"}, opts)
 		if err == nil || !strings.Contains(err.Error(), "invalid codec") {
 			t.Fatalf("codec %q: expected invalid codec error, got %v", codec, err)
 		}
@@ -166,7 +169,7 @@ func TestParseRejectsUnknownCodecAndPlatformMismatch(t *testing.T) {
 
 func TestParseRejectsConfigAndNoConfigTogether(t *testing.T) {
 	opts, _ := testOptions(t)
-	_, err := ParseWithOptions([]string{"--config", "a.json", "--no-config", "file.mp4"}, opts)
+	_, err := parseWithOptions([]string{"--config", "a.json", "--no-config", "file.mp4"}, opts)
 	if err == nil || !strings.Contains(err.Error(), "cannot be used together") {
 		t.Fatalf("expected mutual exclusion error, got %v", err)
 	}
@@ -190,7 +193,7 @@ func TestConfigMergesAndCLIWins(t *testing.T) {
 	})
 
 	// Explicitly setting -s 20 (the built-in default) and --approx=false must beat the config file.
-	args, err := ParseWithOptions([]string{
+	args, err := parseWithOptions([]string{
 		"--config", cfgPath,
 		"-s", "20",
 		"--approx=false",
@@ -200,20 +203,14 @@ func TestConfigMergesAndCLIWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if args.TargetFilesize != 20 {
-		t.Fatalf("TargetFilesize = %v, want 20", args.TargetFilesize)
-	}
-	if args.Approx {
-		t.Fatalf("Approx = true, want false")
-	}
-	if args.Codec != "x264" {
-		t.Fatalf("Codec = %q, want x264", args.Codec)
+	if args.TargetFilesize != 20 || args.Approx || args.Codec != "x264" {
+		t.Fatalf("CLI did not beat config: %+v", args)
 	}
 	if args.Output != "mydir" || args.AudioBitrate != 128 || args.Resolution != "720" || args.Framerate != 60 {
 		t.Fatalf("config fields not applied: %+v", args)
 	}
-	if !reflect.DeepEqual(args.AudioStreams, []int{0, 2}) {
-		t.Fatalf("AudioStreams = %v, want [0 2]", args.AudioStreams)
+	if !reflect.DeepEqual(args.AudioStreams, []int{0, 2}) || !args.AudioStreamsSet {
+		t.Fatalf("AudioStreams = %v (set=%v), want [0 2]", args.AudioStreams, args.AudioStreamsSet)
 	}
 	if args.Port != 0 {
 		t.Fatalf("Port should be 0 when --web is off, got %d", args.Port)
@@ -233,7 +230,7 @@ func TestConfigChainingAndCycleProtection(t *testing.T) {
 		"config": inner,
 	})
 
-	args, err := ParseWithOptions([]string{"--config", outer, "file.mp4"}, opts)
+	args, err := parseWithOptions([]string{"--config", outer, "file.mp4"}, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -247,7 +244,7 @@ func TestConfigRejectsUnknownKeyWithSuggestion(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := writeConfigFile(t, dir, "bad.json", map[string]any{"target-filesize": 10})
 
-	_, err := ParseWithOptions([]string{"--config", cfgPath, "file.mp4"}, opts)
+	_, err := parseWithOptions([]string{"--config", cfgPath, "file.mp4"}, opts)
 	if err == nil {
 		t.Fatal("expected unknown setting error")
 	}
@@ -263,7 +260,7 @@ func TestConfigRejectsInvalidCodecInNestedFile(t *testing.T) {
 	inner := writeConfigFile(t, dir, "inner.json", map[string]any{"codec": "bogus"})
 	outer := writeConfigFile(t, dir, "outer.json", map[string]any{"config": inner})
 
-	_, err := ParseWithOptions([]string{"--config", outer, "file.mp4"}, opts)
+	_, err := parseWithOptions([]string{"--config", outer, "file.mp4"}, opts)
 	if err == nil || !strings.Contains(err.Error(), inner) || !strings.Contains(err.Error(), "invalid choice") {
 		t.Fatalf("expected nested file codec error, got %v", err)
 	}
@@ -277,9 +274,9 @@ func TestDefaultConfigDiscovery(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	writeConfigFile(t, appDir, "ffmpeg4discord.json", map[string]any{"codec": "vp9"})
-	opts.UserConfigDir = func() (string, error) { return baseDir, nil }
+	opts.userConfigDir = func() (string, error) { return baseDir, nil }
 
-	args, err := ParseWithOptions([]string{"file.mp4"}, opts)
+	args, err := parseWithOptions([]string{"file.mp4"}, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -299,9 +296,9 @@ func TestDefaultConfigSkippedWithNoConfig(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	writeConfigFile(t, appDir, "ffmpeg4discord.json", map[string]any{"codec": "vp9"})
-	opts.UserConfigDir = func() (string, error) { return baseDir, nil }
+	opts.userConfigDir = func() (string, error) { return baseDir, nil }
 
-	args, err := ParseWithOptions([]string{"--no-config", "file.mp4"}, opts)
+	args, err := parseWithOptions([]string{"--no-config", "file.mp4"}, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -310,79 +307,31 @@ func TestDefaultConfigSkippedWithNoConfig(t *testing.T) {
 	}
 }
 
-func TestPortAssignmentAndConflictRetry(t *testing.T) {
-	opts, logs := testOptions(t)
-	picks := []int{5555, 5678}
-	pickIdx := 0
-	opts.IsPortInUse = func(port int) bool { return port == 5555 }
-	opts.RandPort = func() int {
-		p := picks[pickIdx]
-		pickIdx++
-		return p
+func TestParseAstreamsAndFlexTypes(t *testing.T) {
+	opts, _ := testOptions(t)
+	dir := t.TempDir()
+
+	// Empty array in config sets AudioStreamsSet=true with empty slice; string CSV works too.
+	emptyCfg := writeConfigFile(t, dir, "empty.json", map[string]any{"astreams": []any{}})
+	args, err := parseWithOptions([]string{"--config", emptyCfg, "file.mp4"}, opts)
+	if err != nil || !args.AudioStreamsSet || len(args.AudioStreams) != 0 {
+		t.Fatalf("empty astreams: got (%v, set=%v, err=%v)", args.AudioStreams, args.AudioStreamsSet, err)
 	}
 
-	args, err := ParseWithOptions([]string{"--no-config", "--web", "-p", "5555", "file.mp4"}, opts)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if args.Port != 5678 {
-		t.Fatalf("Port = %d, want 5678", args.Port)
-	}
-	if !strings.Contains(logs.String(), "Port 5555 is already in use") {
-		t.Fatalf("expected port conflict warning, got: %s", logs.String())
-	}
-}
-
-func TestIsPortInUse(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	if !IsPortInUse(port) {
-		_ = ln.Close()
-		t.Fatalf("expected port %d to report in use", port)
-	}
-	_ = ln.Close()
-	if IsPortInUse(port) {
-		t.Fatalf("expected closed port %d to report free", port)
-	}
-}
-
-func TestParseAstreams(t *testing.T) {
-	valid := []struct {
-		name    string
-		raw     any
-		want    []int
-		wantSet bool
-	}{
-		{"csv with duplicates", "0, 2,2", []int{0, 2}, true},
-		{"empty string", "", nil, false},
-		{"nil", nil, nil, false},
-		{"json array", []any{"0", float64(2), "2"}, []int{0, 2}, true},
-		{"empty json array", []any{}, []int{}, true},
-	}
-	for _, tc := range valid {
-		t.Run(tc.name, func(t *testing.T) {
-			got, set, err := parseAstreams(tc.raw)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if set != tc.wantSet || !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("got (%v, %v), want (%v, %v)", got, set, tc.want, tc.wantSet)
-			}
-		})
+	csvCfg := writeConfigFile(t, dir, "csv.json", map[string]any{"astreams": "0, 2,2"})
+	argsCSV, err := parseWithOptions([]string{"--config", csvCfg, "file.mp4"}, opts)
+	if err != nil || !reflect.DeepEqual(argsCSV.AudioStreams, []int{0, 2}) {
+		t.Fatalf("csv astreams: got (%v, err=%v)", argsCSV.AudioStreams, err)
 	}
 
-	invalid := []any{"0, no", "0,-1", "0,,1", "1.5", []any{"nope"}, []any{float64(-1)}, []any{float64(1.5)}, 42}
-	for _, raw := range invalid {
-		if _, _, err := parseAstreams(raw); err == nil {
-			t.Fatalf("expected error for %v", raw)
+	for _, bad := range []string{"0, no", "0,-1", "0,,1", "1.5"} {
+		if _, _, err := parseAstreamsCSV(bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
 		}
 	}
 }
 
-func TestConfigInvalidJSONAndMissingFile(t *testing.T) {
+func TestConfigInvalidJSONMissingAndTypeErrors(t *testing.T) {
 	opts, _ := testOptions(t)
 	dir := t.TempDir()
 
@@ -390,18 +339,13 @@ func TestConfigInvalidJSONAndMissingFile(t *testing.T) {
 	if err := os.WriteFile(badJSON, []byte("{invalid json}"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	if _, err := ParseWithOptions([]string{"--config", badJSON, "file.mp4"}, opts); err == nil {
+	if _, err := parseWithOptions([]string{"--config", badJSON, "file.mp4"}, opts); err == nil {
 		t.Fatal("expected JSON parse error")
 	}
 
-	if _, err := ParseWithOptions([]string{"--config", filepath.Join(dir, "missing.json"), "file.mp4"}, opts); err == nil {
+	if _, err := parseWithOptions([]string{"--config", filepath.Join(dir, "missing.json"), "file.mp4"}, opts); err == nil {
 		t.Fatal("expected missing config error")
 	}
-}
-
-func TestConfigTypeErrors(t *testing.T) {
-	opts, _ := testOptions(t)
-	dir := t.TempDir()
 
 	cases := []map[string]any{
 		{"output": 123},
@@ -416,10 +360,13 @@ func TestConfigTypeErrors(t *testing.T) {
 		{"crop": 123},
 		{"resolution": true},
 		{"from": true},
+		{"astreams": 42},
+		{"astreams": []any{"nope"}},
+		{"astreams": []any{1.5}},
 	}
 	for i, data := range cases {
 		path := writeConfigFile(t, dir, "type_"+string(rune('a'+i))+".json", data)
-		if _, err := ParseWithOptions([]string{"--config", path, "file.mp4"}, opts); err == nil {
+		if _, err := parseWithOptions([]string{"--config", path, "file.mp4"}, opts); err == nil {
 			t.Fatalf("case %v: expected type error", data)
 		}
 	}
@@ -443,7 +390,7 @@ func TestConfigAppliesAllSettings(t *testing.T) {
 		"web":            true,
 		"port":           5123,
 	})
-	args, err := ParseWithOptions([]string{"--config", path, "file.mp4"}, opts)
+	args, err := parseWithOptions([]string{"--config", path, "file.mp4"}, opts)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

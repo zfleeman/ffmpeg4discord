@@ -72,6 +72,158 @@ var validConfigKeys = []string{
 	"web",
 }
 
+// flexString unmarshals a JSON string or number (e.g. "resolution": 720 or "720") as a string.
+type flexString string
+
+func (f *flexString) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		*f = flexString(s)
+		return nil
+	}
+	var n float64
+	if err := json.Unmarshal(data, &n); err == nil {
+		*f = flexString(strconv.FormatFloat(n, 'f', -1, 64))
+		return nil
+	}
+	return fmt.Errorf("expected string or number, got %s", string(data))
+}
+
+// flexStreams unmarshals --astreams from either a CSV string ("0,2") or a JSON array ([0, 2]).
+type flexStreams struct {
+	values []int
+	set    bool
+}
+
+func (f *flexStreams) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		vals, set, err := parseAstreamsCSV(s)
+		if err != nil {
+			return err
+		}
+		f.values, f.set = vals, set
+		return nil
+	}
+
+	var items []any
+	if err := json.Unmarshal(data, &items); err == nil {
+		if len(items) == 0 {
+			f.values, f.set = []int{}, true
+			return nil
+		}
+		parts := make([]string, 0, len(items))
+		for _, item := range items {
+			switch n := item.(type) {
+			case float64:
+				if n != float64(int(n)) {
+					return invalidAstreamsErr(items)
+				}
+				parts = append(parts, strconv.Itoa(int(n)))
+			case string:
+				parts = append(parts, n)
+			default:
+				return invalidAstreamsErr(items)
+			}
+		}
+		vals, set, err := parseStreamParts(parts, items)
+		if err != nil {
+			return err
+		}
+		f.values, f.set = vals, set
+		return nil
+	}
+
+	return invalidAstreamsErr(string(data))
+}
+
+// fileConfig uses pointer fields so omitted keys (nil) stay distinct from explicit false or 0.
+type fileConfig struct {
+	Output         *string      `json:"output"`
+	FilenameTimes  *bool        `json:"filename_times"`
+	Approx         *bool        `json:"approx"`
+	DryRun         *bool        `json:"dry_run"`
+	From           *flexString  `json:"from"`
+	To             *flexString  `json:"to"`
+	TargetFilesize *float64     `json:"target_filesize"`
+	AudioBitrate   *float64     `json:"audio_br"`
+	Codec          *string      `json:"codec"`
+	Verbose        *bool        `json:"verbose"`
+	Crop           *string      `json:"crop"`
+	Resolution     *flexString  `json:"resolution"`
+	Framerate      *int         `json:"framerate"`
+	NoAudio        *bool        `json:"no_audio"`
+	Amix           *bool        `json:"amix"`
+	AmixNormalize  *bool        `json:"amix_normalize"`
+	AudioStreams   *flexStreams `json:"astreams"`
+	Config         *string      `json:"config"`
+	NoConfig       *bool        `json:"no_config"`
+	Filename       *string      `json:"filename"`
+	Web            *bool        `json:"web"`
+	Port           *int         `json:"port"`
+}
+
+// fillMissing copies non-nil fields from base into dst without overwriting fields already set in dst.
+func (dst *fileConfig) fillMissing(base fileConfig) {
+	if dst.Output == nil {
+		dst.Output = base.Output
+	}
+	if dst.FilenameTimes == nil {
+		dst.FilenameTimes = base.FilenameTimes
+	}
+	if dst.Approx == nil {
+		dst.Approx = base.Approx
+	}
+	if dst.DryRun == nil {
+		dst.DryRun = base.DryRun
+	}
+	if dst.From == nil {
+		dst.From = base.From
+	}
+	if dst.To == nil {
+		dst.To = base.To
+	}
+	if dst.TargetFilesize == nil {
+		dst.TargetFilesize = base.TargetFilesize
+	}
+	if dst.AudioBitrate == nil {
+		dst.AudioBitrate = base.AudioBitrate
+	}
+	if dst.Codec == nil {
+		dst.Codec = base.Codec
+	}
+	if dst.Verbose == nil {
+		dst.Verbose = base.Verbose
+	}
+	if dst.Crop == nil {
+		dst.Crop = base.Crop
+	}
+	if dst.Resolution == nil {
+		dst.Resolution = base.Resolution
+	}
+	if dst.Framerate == nil {
+		dst.Framerate = base.Framerate
+	}
+	if dst.NoAudio == nil {
+		dst.NoAudio = base.NoAudio
+	}
+	if dst.Amix == nil {
+		dst.Amix = base.Amix
+	}
+	if dst.AmixNormalize == nil {
+		dst.AmixNormalize = base.AmixNormalize
+	}
+	if dst.AudioStreams == nil {
+		dst.AudioStreams = base.AudioStreams
+	}
+	if dst.Web == nil {
+		dst.Web = base.Web
+	}
+	if dst.Port == nil {
+		dst.Port = base.Port
+	}
+}
+
 // findDefaultConfig looks for ffmpeg4discord/ffmpeg4discord.json under os.UserConfigDir().
 func findDefaultConfig(userConfigDir func() (string, error), logger *log.Logger) (string, bool) {
 	dir, err := userConfigDir()
@@ -92,227 +244,132 @@ func findDefaultConfig(userConfigDir func() (string, error), logger *log.Logger)
 	return "", false
 }
 
-// loadConfigChain reads path and follows any nested "config" key without looping on cycles.
+// loadConfigChain reads startPath and follows any nested "config" key without looping on cycles.
 // Values in an outer config file override values in the config file it points to.
-func loadConfigChain(startPath string, availableCodecs []string) (map[string]any, error) {
+func loadConfigChain(startPath string, availableCodecs []string) (fileConfig, error) {
 	visited := make(map[string]bool)
-	merged := make(map[string]any)
+	var merged fileConfig
 	nextPath := startPath
 
 	for nextPath != "" {
 		absPath, err := filepath.Abs(nextPath)
 		if err != nil {
-			return nil, fmt.Errorf("resolve config path %q: %w", nextPath, err)
+			return fileConfig{}, fmt.Errorf("resolve config path %q: %w", nextPath, err)
 		}
 		if visited[absPath] {
 			break
 		}
 		visited[absPath] = true
 
-		cfg, err := readConfigFile(absPath)
+		cfg, err := readConfigFile(absPath, availableCodecs)
 		if err != nil {
-			return nil, err
-		}
-		if err := validateConfigKeys(cfg, absPath, availableCodecs); err != nil {
-			return nil, err
+			return fileConfig{}, err
 		}
 
-		nextPath = ""
-		if rawNext, ok := cfg["config"]; ok && rawNext != nil {
-			strNext, ok := rawNext.(string)
-			if !ok {
-				return nil, fmt.Errorf("%s: setting %q must be a string path", absPath, "config")
-			}
-			nextPath = strNext
-		}
-
-		// Keep outer values when already set; fill in missing keys from the nested file.
-		for k, v := range cfg {
-			if k == "config" || k == "no_config" {
-				continue
-			}
-			if _, exists := merged[k]; !exists {
-				merged[k] = v
-			}
+		merged.fillMissing(cfg)
+		if cfg.Config != nil {
+			nextPath = *cfg.Config
+		} else {
+			nextPath = ""
 		}
 	}
 
 	return merged, nil
 }
 
-func readConfigFile(path string) (map[string]any, error) {
+func readConfigFile(path string, availableCodecs []string) (fileConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return fileConfig{}, err
 	}
-	var cfg map[string]any
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return nil, fmt.Errorf("parse config %s: %w", path, err)
-	}
-	if cfg == nil {
-		return map[string]any{}, nil
-	}
-	return cfg, nil
-}
 
-func validateConfigKeys(cfg map[string]any, path string, availableCodecs []string) error {
-	for key, val := range cfg {
+	// Check raw keys first so unknown settings get a helpful "Did you mean...?" suggestion.
+	var rawKeys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &rawKeys); err != nil {
+		return fileConfig{}, fmt.Errorf("parse config %s: %w", path, err)
+	}
+	for key := range rawKeys {
 		if !slices.Contains(validConfigKeys, key) {
 			msg := fmt.Sprintf("%s has an unknown setting %q.", path, key)
 			if suggestion := closestMatch(key, validConfigKeys); suggestion != "" {
 				msg += fmt.Sprintf(" Did you mean %q?", suggestion)
 			}
-			return fmt.Errorf("%s", msg)
-		}
-		if key == "codec" && val != nil {
-			codec, ok := val.(string)
-			if !ok || !slices.Contains(availableCodecs, codec) {
-				return fmt.Errorf(
-					"%s: argument -c/--codec: invalid choice: %v (choose from %s)",
-					path, val, strings.Join(availableCodecs, ", "),
-				)
-			}
+			return fileConfig{}, fmt.Errorf("%s", msg)
 		}
 	}
-	return nil
-}
 
-func applyConfig(args *Args, cfg map[string]any, explicit map[string]bool, astreamsOut *any, astreamsSet *bool) error {
-	for key, val := range cfg {
-		if explicit[key] || val == nil {
-			continue
-		}
-		switch key {
-		case "output":
-			s, ok := val.(string)
-			if !ok {
-				return configTypeErr(key, "string", val)
-			}
-			args.Output = s
-		case "filename_times":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.FilenameTimes = b
-		case "approx":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.Approx = b
-		case "dry_run":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.DryRun = b
-		case "from":
-			s, err := configStringOrNumber(key, val)
-			if err != nil {
-				return err
-			}
-			args.Start = s
-		case "to":
-			s, err := configStringOrNumber(key, val)
-			if err != nil {
-				return err
-			}
-			args.End = s
-		case "target_filesize":
-			n, ok := val.(float64)
-			if !ok {
-				return configTypeErr(key, "number", val)
-			}
-			args.TargetFilesize = n
-		case "audio_br":
-			n, ok := val.(float64)
-			if !ok {
-				return configTypeErr(key, "number", val)
-			}
-			args.AudioBitrate = n
-		case "codec":
-			s, ok := val.(string)
-			if !ok {
-				return configTypeErr(key, "string", val)
-			}
-			args.Codec = s
-		case "verbose":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.Verbose = b
-		case "crop":
-			s, ok := val.(string)
-			if !ok {
-				return configTypeErr(key, "string", val)
-			}
-			args.Crop = s
-		case "resolution":
-			// A config file can give a number like "resolution": 720 as well as a string.
-			s, err := configStringOrNumber(key, val)
-			if err != nil {
-				return err
-			}
-			args.Resolution = s
-		case "framerate":
-			n, ok := val.(float64)
-			if !ok || n != float64(int(n)) {
-				return configTypeErr(key, "integer", val)
-			}
-			args.Framerate = int(n)
-		case "no_audio":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.NoAudio = b
-		case "amix":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.Amix = b
-		case "amix_normalize":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.AmixNormalize = b
-		case "astreams":
-			*astreamsOut = val
-			*astreamsSet = true
-		case "web":
-			b, ok := val.(bool)
-			if !ok {
-				return configTypeErr(key, "boolean", val)
-			}
-			args.Web = b
-		case "port":
-			n, ok := val.(float64)
-			if !ok || n != float64(int(n)) {
-				return configTypeErr(key, "integer", val)
-			}
-			args.Port = int(n)
-		}
+	var cfg fileConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return fileConfig{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
-	return nil
-}
-
-func configStringOrNumber(key string, val any) (string, error) {
-	switch v := val.(type) {
-	case string:
-		return v, nil
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64), nil
-	default:
-		return "", configTypeErr(key, "string or number", val)
+	if cfg.Codec != nil && !slices.Contains(availableCodecs, *cfg.Codec) {
+		return fileConfig{}, fmt.Errorf(
+			"%s: argument -c/--codec: invalid choice: %q (choose from %s)",
+			path, *cfg.Codec, strings.Join(availableCodecs, ", "),
+		)
 	}
+	return cfg, nil
 }
 
-func configTypeErr(key, expected string, got any) error {
-	return fmt.Errorf("config setting %q must be a %s, got %T (%v)", key, expected, got, got)
+func applyConfig(args *Args, cfg fileConfig, explicit map[string]bool) {
+	if cfg.Output != nil && !explicit["output"] {
+		args.Output = *cfg.Output
+	}
+	if cfg.FilenameTimes != nil && !explicit["filename_times"] {
+		args.FilenameTimes = *cfg.FilenameTimes
+	}
+	if cfg.Approx != nil && !explicit["approx"] {
+		args.Approx = *cfg.Approx
+	}
+	if cfg.DryRun != nil && !explicit["dry_run"] {
+		args.DryRun = *cfg.DryRun
+	}
+	if cfg.From != nil && !explicit["from"] {
+		args.Start = string(*cfg.From)
+	}
+	if cfg.To != nil && !explicit["to"] {
+		args.End = string(*cfg.To)
+	}
+	if cfg.TargetFilesize != nil && !explicit["target_filesize"] {
+		args.TargetFilesize = *cfg.TargetFilesize
+	}
+	if cfg.AudioBitrate != nil && !explicit["audio_br"] {
+		args.AudioBitrate = *cfg.AudioBitrate
+	}
+	if cfg.Codec != nil && !explicit["codec"] {
+		args.Codec = *cfg.Codec
+	}
+	if cfg.Verbose != nil && !explicit["verbose"] {
+		args.Verbose = *cfg.Verbose
+	}
+	if cfg.Crop != nil && !explicit["crop"] {
+		args.Crop = *cfg.Crop
+	}
+	if cfg.Resolution != nil && !explicit["resolution"] {
+		args.Resolution = string(*cfg.Resolution)
+	}
+	if cfg.Framerate != nil && !explicit["framerate"] {
+		args.Framerate = *cfg.Framerate
+	}
+	if cfg.NoAudio != nil && !explicit["no_audio"] {
+		args.NoAudio = *cfg.NoAudio
+	}
+	if cfg.Amix != nil && !explicit["amix"] {
+		args.Amix = *cfg.Amix
+	}
+	if cfg.AmixNormalize != nil && !explicit["amix_normalize"] {
+		args.AmixNormalize = *cfg.AmixNormalize
+	}
+	if cfg.AudioStreams != nil && !explicit["astreams"] {
+		args.AudioStreams = cfg.AudioStreams.values
+		args.AudioStreamsSet = cfg.AudioStreams.set
+	}
+	if cfg.Web != nil && !explicit["web"] {
+		args.Web = *cfg.Web
+	}
+	if cfg.Port != nil && !explicit["port"] {
+		args.Port = *cfg.Port
+	}
 }
 
 // closestMatch returns the candidate most similar to target, or "" if none is close enough.

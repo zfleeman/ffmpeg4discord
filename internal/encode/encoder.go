@@ -1,4 +1,4 @@
-package twopass
+package encode
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 // FileSizeMult converts bytes to mebibytes (MiB = 1,048,576 bytes).
 const FileSizeMult = 1.0 / (1024 * 1024)
 
-// MinRetryStep is the minimum fraction by which target_filesize shrinks on each retry attempt.
+// MinRetryStep is the minimum fraction by which TargetFilesize shrinks on each retry attempt.
 const MinRetryStep = 0.02
 
 var (
@@ -29,14 +29,14 @@ var (
 	cropRe              = regexp.MustCompile(`^(\d+)x(\d+)x(\d+)x(\d+)$`)
 )
 
-// SettingError represents invalid user-provided encode settings (matching Python's ValueError).
+// SettingError represents invalid user-provided encode settings (plain text, safe for CLI or Web UI).
 type SettingError struct {
 	Msg string
 }
 
 func (e *SettingError) Error() string { return e.Msg }
 
-// FFmpegError wraps an FFmpeg process failure with the pass name, formatted command, and hint.
+// FFmpegError wraps an FFmpeg process failure with the pass name, formatted command, and optional hint.
 type FFmpegError struct {
 	PassName string
 	Command  string
@@ -55,13 +55,13 @@ func (e *FFmpegError) Error() string {
 	if e.Hint != "" {
 		msg += "\n\n" + e.Hint
 	}
-	return Red(msg)
+	return msg
 }
 
 func (e *FFmpegError) Unwrap() error { return e.Err }
 
-// EncodeSettings holds all user choices for a single encode attempt.
-type EncodeSettings struct {
+// Settings holds all user choices for a single encode attempt.
+type Settings struct {
 	TargetFilesize  float64
 	Output          string
 	Start           string
@@ -80,8 +80,8 @@ type EncodeSettings struct {
 	Verbose         bool
 }
 
-// EncodeResult holds the output path, final size in MiB, and user-facing FFmpeg commands.
-type EncodeResult struct {
+// Result holds the output path, final size in MiB, and user-facing FFmpeg commands.
+type Result struct {
 	OutputFilename string
 	OutputFilesize float64 // in MiB, or 0 for dry runs
 	Commands       []string
@@ -91,7 +91,7 @@ type EncodeResult struct {
 // and the path to the -progress file FFmpeg will write to.
 type PassCallback func(passName, progressFile string)
 
-// RunOptions controls optional behaviors of TwoPass.Run.
+// RunOptions controls optional behaviors of Encoder.Run.
 type RunOptions struct {
 	DryRun         bool
 	OnPass         PassCallback
@@ -99,8 +99,8 @@ type RunOptions struct {
 	ReuseFirstPass bool
 }
 
-// TwoPass probes a media file once and runs any number of target-size encodes against it.
-type TwoPass struct {
+// Encoder probes a media file once and runs any number of target-size encodes against it.
+type Encoder struct {
 	Filename      string
 	Probe         ProbeData
 	Duration      float64
@@ -122,43 +122,46 @@ type TwoPass struct {
 	logger   *log.Logger
 }
 
-// Options allows tests to inject a fake Runner, clock, OS, or log sink.
-type Options struct {
-	Runner   Runner
-	GOOS     string
-	Now      func() time.Time
-	FileSize func(string) (int64, error)
-	Stdout   io.Writer
-	Logger   *log.Logger
+type encoderOptions struct {
+	runner   Runner
+	goos     string
+	now      func() time.Time
+	fileSize func(string) (int64, error)
+	stdout   io.Writer
+	logger   *log.Logger
 }
 
-// New probes filename with ffprobe and initializes a TwoPass instance.
-func New(ctx context.Context, filename string) (*TwoPass, error) {
-	return NewWithOptions(ctx, filename, Options{})
+// New probes filename with the system ffprobe and initializes an Encoder.
+func New(ctx context.Context, filename string) (*Encoder, error) {
+	return newWithOptions(ctx, filename, encoderOptions{})
 }
 
-// NewWithOptions probes filename using injectable Options for testing.
-func NewWithOptions(ctx context.Context, filename string, opts Options) (*TwoPass, error) {
-	if opts.Runner == nil {
-		opts.Runner = ExecRunner{}
+// NewWithRunner probes filename using a custom Runner (useful for testing callers without FFmpeg).
+func NewWithRunner(ctx context.Context, filename string, runner Runner) (*Encoder, error) {
+	return newWithOptions(ctx, filename, encoderOptions{runner: runner})
+}
+
+func newWithOptions(ctx context.Context, filename string, opts encoderOptions) (*Encoder, error) {
+	if opts.runner == nil {
+		opts.runner = ExecRunner{}
 	}
-	if opts.GOOS == "" {
-		opts.GOOS = runtime.GOOS
+	if opts.goos == "" {
+		opts.goos = runtime.GOOS
 	}
-	if opts.Now == nil {
-		opts.Now = time.Now
+	if opts.now == nil {
+		opts.now = time.Now
 	}
-	if opts.FileSize == nil {
-		opts.FileSize = defaultFileSize
+	if opts.fileSize == nil {
+		opts.fileSize = defaultFileSize
 	}
-	if opts.Stdout == nil {
-		opts.Stdout = os.Stdout
+	if opts.stdout == nil {
+		opts.stdout = os.Stdout
 	}
-	if opts.Logger == nil {
-		opts.Logger = log.Default()
+	if opts.logger == nil {
+		opts.logger = log.Default()
 	}
 
-	raw, err := opts.Runner.Probe(ctx, filename)
+	raw, err := opts.runner.Probe(ctx, filename)
 	if err != nil {
 		return nil, err
 	}
@@ -167,20 +170,20 @@ func NewWithOptions(ctx context.Context, filename string, opts Options) (*TwoPas
 		return nil, fmt.Errorf("parse ffprobe JSON: %w", err)
 	}
 
-	tp := &TwoPass{
+	enc := &Encoder{
 		Filename: filename,
 		Probe:    probe,
-		runner:   opts.Runner,
-		goos:     opts.GOOS,
-		now:      opts.Now,
-		fileSize: opts.FileSize,
-		stdout:   opts.Stdout,
-		logger:   opts.Logger,
+		runner:   opts.runner,
+		goos:     opts.goos,
+		now:      opts.now,
+		fileSize: opts.fileSize,
+		stdout:   opts.stdout,
+		logger:   opts.logger,
 	}
-	if err := tp.processProbe(); err != nil {
+	if err := enc.processProbe(); err != nil {
 		return nil, err
 	}
-	return tp, nil
+	return enc, nil
 }
 
 func defaultFileSize(path string) (int64, error) {
@@ -191,60 +194,60 @@ func defaultFileSize(path string) (int64, error) {
 	return info.Size(), nil
 }
 
-func (tp *TwoPass) processProbe() error {
-	duration, err := strconv.ParseFloat(tp.Probe.Format.Duration, 64)
+func (e *Encoder) processProbe() error {
+	duration, err := strconv.ParseFloat(e.Probe.Format.Duration, 64)
 	if err != nil {
-		return fmt.Errorf("parse duration %q: %w", tp.Probe.Format.Duration, err)
+		return fmt.Errorf("parse duration %q: %w", e.Probe.Format.Duration, err)
 	}
-	sizeBytes, err := strconv.ParseFloat(tp.Probe.Format.Size, 64)
+	sizeBytes, err := strconv.ParseFloat(e.Probe.Format.Size, 64)
 	if err != nil {
-		return fmt.Errorf("parse size %q: %w", tp.Probe.Format.Size, err)
+		return fmt.Errorf("parse size %q: %w", e.Probe.Format.Size, err)
 	}
-	tp.Duration = duration
-	tp.InputFilesize = sizeBytes * FileSizeMult
+	e.Duration = duration
+	e.InputFilesize = sizeBytes * FileSizeMult
 
-	for i := range tp.Probe.Streams {
-		stream := tp.Probe.Streams[i]
+	for i := range e.Probe.Streams {
+		stream := e.Probe.Streams[i]
 		switch stream.CodecType {
 		case "video":
 			s := stream
-			tp.VideoStream = &s
+			e.VideoStream = &s
 			w, h := stream.Width, stream.Height
 			rotation := streamRotation(stream)
-			// Normalize negative rotations (e.g. -90) so modulo matches Python's positive remainder.
+			// Normalize negative rotations (e.g. -90) so modulo matches a positive remainder.
 			if ((rotation%180)+180)%180 == 90 {
 				w, h = h, w
 			}
-			tp.Width = w
-			tp.Height = h
+			e.Width = w
+			e.Height = h
 			if h > 0 {
-				tp.Ratio = float64(w) / float64(h)
+				e.Ratio = float64(w) / float64(h)
 			}
-			tp.InitFramerate = parseFramerate(stream.RFrameRate)
+			e.InitFramerate = parseFramerate(stream.RFrameRate)
 		case "audio":
-			tp.AudioStreams = append(tp.AudioStreams, stream)
+			e.AudioStreams = append(e.AudioStreams, stream)
 		}
 	}
 
-	if len(tp.AudioStreams) > 0 {
+	if len(e.AudioStreams) > 0 {
 		// MKV files (like OBS recordings) often omit per-stream bit_rate; fall back to 96 kbps.
-		br, err := strconv.ParseFloat(tp.AudioStreams[0].BitRate, 64)
+		br, err := strconv.ParseFloat(e.AudioStreams[0].BitRate, 64)
 		if err != nil || br <= 0 {
-			tp.SourceAudioBR = FallbackAudioBitrate
+			e.SourceAudioBR = FallbackAudioBitrate
 		} else {
-			tp.SourceAudioBR = br
+			e.SourceAudioBR = br
 		}
 	} else {
-		tp.logger.Print("No audio stream found in the media file.")
+		e.logger.Print("No audio stream found in the media file.")
 	}
 
-	if tp.VideoStream != nil && HDRTransfers[tp.VideoStream.ColorTransfer] {
-		tp.Tonemap = TonemapFilters(tp.Probe)
-		if len(tp.Tonemap) == 0 {
-			tp.logger.Print(Red(
+	if e.VideoStream != nil && HDRTransfers[e.VideoStream.ColorTransfer] {
+		e.Tonemap = TonemapFilters(e.Probe)
+		if len(e.Tonemap) == 0 {
+			e.logger.Print(
 				"This video is HDR, but your ffmpeg can't convert it to SDR. It needs ffmpeg 8.0 " +
 					"or newer, or a build with zscale (libzimg). The output may look washed out.",
-			))
+			)
 		}
 	}
 	return nil
@@ -279,58 +282,58 @@ func parseFramerate(rate string) int {
 }
 
 // ClipTimes returns the clip start and end times in seconds for settings.
-func (tp *TwoPass) ClipTimes(settings EncodeSettings) (float64, float64, error) {
+func (e *Encoder) ClipTimes(settings Settings) (float64, float64, error) {
 	var start, end float64
 	var err error
 
 	if settings.FilenameTimes {
-		start, end = tp.timesFromFilename()
+		start, end = e.timesFromFilename()
 	} else {
 		startStr := settings.Start
 		if startStr == "" {
 			startStr = "0"
 		}
-		start, err = ParseTime(startStr, tp.Duration)
+		start, err = ParseTime(startStr, e.Duration)
 		if err != nil {
 			return 0, 0, err
 		}
 		if settings.End != "" {
-			end, err = ParseTime(settings.End, tp.Duration)
+			end, err = ParseTime(settings.End, e.Duration)
 			if err != nil {
 				return 0, 0, err
 			}
 		} else {
-			end = tp.Duration
+			end = e.Duration
 		}
 	}
 
 	if end <= start {
 		return 0, 0, &SettingError{
-			Msg: Red(fmt.Sprintf(
+			Msg: fmt.Sprintf(
 				"Time Paradox?\n\n"+
 					"Something is wrong with your clipping times. Use this\n"+
 					"information to further diagnose the problem:\n\n"+
 					"- Your video is %s long\n"+
 					"- Your clipping times are %s to %s",
-				SecondsToTimestamp(tp.Duration),
+				SecondsToTimestamp(e.Duration),
 				SecondsToTimestamp(start),
 				SecondsToTimestamp(end),
-			)),
+			),
 		}
 	}
 	return start, end, nil
 }
 
-func (tp *TwoPass) timesFromFilename() (float64, float64) {
-	fname := filepath.Base(tp.Filename)
+func (e *Encoder) timesFromFilename() (float64, float64) {
+	fname := filepath.Base(e.Filename)
 	if len(fname) < 6 || !isAllDigits(fname[0:6]) {
-		tp.logger.Print("Warning: Invalid time format in filename. Defaulting to full duration.")
-		return 0, tp.Duration
+		e.logger.Print("Warning: Invalid time format in filename. Defaulting to full duration.")
+		return 0, e.Duration
 	}
 	start, err := SecondsFromTSString(fmt.Sprintf("%s:%s:%s", fname[0:2], fname[2:4], fname[4:6]))
 	if err != nil {
-		tp.logger.Print("Warning: Invalid time format in filename. Defaulting to full duration.")
-		return 0, tp.Duration
+		e.logger.Print("Warning: Invalid time format in filename. Defaulting to full duration.")
+		return 0, e.Duration
 	}
 	if len(fname) >= 13 && isAllDigits(fname[7:13]) {
 		end, err := SecondsFromTSString(fmt.Sprintf("%s:%s:%s", fname[7:9], fname[9:11], fname[11:13]))
@@ -338,7 +341,7 @@ func (tp *TwoPass) timesFromFilename() (float64, float64) {
 			return start, end
 		}
 	}
-	return start, tp.Duration
+	return start, e.Duration
 }
 
 func isAllDigits(s string) bool {
@@ -354,17 +357,17 @@ func isAllDigits(s string) bool {
 }
 
 // AudioBitrate returns the target audio bitrate in bits per second.
-func (tp *TwoPass) AudioBitrate(settings EncodeSettings) float64 {
+func (e *Encoder) AudioBitrate(settings Settings) float64 {
 	if settings.AudioBitrate > 0 {
 		return settings.AudioBitrate * 1000
 	}
-	return tp.SourceAudioBR
+	return e.SourceAudioBR
 }
 
-func (tp *TwoPass) bitrateTargets(settings EncodeSettings, length float64) (bitrateTargets, error) {
-	audioBps := tp.AudioBitrate(settings)
+func (e *Encoder) bitrateTargets(settings Settings, length float64) (bitrateTargets, error) {
+	audioBps := e.AudioBitrate(settings)
 	audioKbps := 0.0
-	if !settings.NoAudio && len(tp.AudioStreams) > 0 && audioBps > 0 {
+	if !settings.NoAudio && len(e.AudioStreams) > 0 && audioBps > 0 {
 		audioKbps = audioBps / 1000
 	}
 
@@ -389,7 +392,7 @@ func (tp *TwoPass) bitrateTargets(settings EncodeSettings, length float64) (bitr
 	}, nil
 }
 
-func (tp *TwoPass) scaleSize(settings EncodeSettings) (int, int, error) {
+func (e *Encoder) scaleSize(settings Settings) (int, int, error) {
 	res := strings.TrimSpace(settings.Resolution)
 	if m := resolutionWxHRe.FindStringSubmatch(res); m != nil {
 		w, _ := strconv.Atoi(m[1])
@@ -407,7 +410,7 @@ func (tp *TwoPass) scaleSize(settings EncodeSettings) (int, int, error) {
 	if m := resolutionPercentRe.FindStringSubmatch(res); m != nil {
 		pct, _ := strconv.ParseFloat(m[1], 64)
 		if pct > 0 {
-			base := tp.Height
+			base := e.Height
 			if settings.Crop != "" {
 				if cm := cropRe.FindStringSubmatch(settings.Crop); cm != nil {
 					base, _ = strconv.Atoi(cm[4])
@@ -427,7 +430,7 @@ func (tp *TwoPass) scaleSize(settings EncodeSettings) (int, int, error) {
 	}
 }
 
-func (tp *TwoPass) checkVideoSize(settings EncodeSettings) error {
+func (e *Encoder) checkVideoSize(settings Settings) error {
 	var cropW, cropH int
 	if settings.Crop != "" {
 		m := cropRe.FindStringSubmatch(settings.Crop)
@@ -448,12 +451,12 @@ func (tp *TwoPass) checkVideoSize(settings EncodeSettings) error {
 			return &SettingError{Msg: "The Crop (-x) width and height must be above 0."}
 		}
 		// FFmpeg quietly shifts out-of-bounds crops instead of failing, so catch it up front.
-		if tp.Width > 0 && (x+cropW > tp.Width || y+cropH > tp.Height) {
+		if e.Width > 0 && (x+cropW > e.Width || y+cropH > e.Height) {
 			return &SettingError{
 				Msg: fmt.Sprintf(
 					"The Crop (-x) %s goes past the edge of the %dx%d video. "+
 						"Keep x offset + width at most %d and y offset + height at most %d.",
-					settings.Crop, tp.Width, tp.Height, tp.Width, tp.Height,
+					settings.Crop, e.Width, e.Height, e.Width, e.Height,
 				),
 			}
 		}
@@ -462,7 +465,7 @@ func (tp *TwoPass) checkVideoSize(settings EncodeSettings) error {
 	var scaleW, scaleH int
 	if settings.Resolution != "" {
 		var err error
-		scaleW, scaleH, err = tp.scaleSize(settings)
+		scaleW, scaleH, err = e.scaleSize(settings)
 		if err != nil {
 			return err
 		}
@@ -494,11 +497,11 @@ func (tp *TwoPass) checkVideoSize(settings EncodeSettings) error {
 	return nil
 }
 
-func (tp *TwoPass) checkAudioTracks(settings EncodeSettings) error {
+func (e *Encoder) checkAudioTracks(settings Settings) error {
 	if settings.NoAudio || !settings.AudioStreamsSet || len(settings.AudioStreams) == 0 {
 		return nil
 	}
-	count := len(tp.AudioStreams)
+	count := len(e.AudioStreams)
 	for _, idx := range settings.AudioStreams {
 		if idx < 0 || idx >= count {
 			var tracks string
@@ -516,7 +519,7 @@ func (tp *TwoPass) checkAudioTracks(settings EncodeSettings) error {
 	return nil
 }
 
-func (tp *TwoPass) outputFilename(settings EncodeSettings) (string, error) {
+func (e *Encoder) outputFilename(settings Settings) (string, error) {
 	ext := ".mp4"
 	if strings.Contains(settings.Codec, "vp9") {
 		ext = ".webm"
@@ -532,28 +535,28 @@ func (tp *TwoPass) outputFilename(settings EncodeSettings) (string, error) {
 	}
 
 	if info, err := os.Stat(absOut); err == nil && info.IsDir() {
-		base := filepath.Base(tp.Filename)
+		base := filepath.Base(e.Filename)
 		stem := strings.TrimSuffix(base, filepath.Ext(base))
 		stem = strings.ReplaceAll(stem, " ", "_")
-		stamp := tp.now().Format("20060102150405")
+		stamp := e.now().Format("20060102150405")
 		name := fmt.Sprintf("small_%s_%s_%s%s", stem, settings.Codec, stamp, ext)
 		return filepath.Join(absOut, name), nil
 	}
 
 	currentExt := filepath.Ext(absOut)
 	if currentExt != ext {
-		tp.logger.Print(Red(fmt.Sprintf(
-			"You specified %s, but your output file name ends with %s.\nI've corrected this.",
+		e.logger.Printf(
+			"You specified %s, but your output file name ends with %s. I've corrected this.",
 			settings.Codec, currentExt,
-		)))
+		)
 		absOut = strings.TrimSuffix(absOut, currentExt) + ext
 	}
 	return absOut, nil
 }
 
-func (tp *TwoPass) buildVideoFilters(settings EncodeSettings) ([]string, error) {
+func (e *Encoder) buildVideoFilters(settings Settings) ([]string, error) {
 	var filters []string
-	ratio := tp.Ratio
+	ratio := e.Ratio
 
 	if settings.Crop != "" {
 		m := cropRe.FindStringSubmatch(settings.Crop)
@@ -567,35 +570,35 @@ func (tp *TwoPass) buildVideoFilters(settings EncodeSettings) ([]string, error) 
 	}
 
 	if settings.Resolution != "" {
-		w, h, err := tp.scaleSize(settings)
+		w, h, err := e.scaleSize(settings)
 		if err != nil {
 			return nil, err
 		}
 		filters = append(filters, fmt.Sprintf("scale=%d:%d", w, h))
 		if w != -2 && math.Abs(ratio-float64(w)/float64(h)) > 1e-9 {
-			tp.logger.Print(Red(
-				"Your output resolution's aspect ratio does not match the\n" +
+			e.logger.Print(
+				"Your output resolution's aspect ratio does not match the " +
 					"input resolution's or your cropped resolution's aspect ratio.",
-			))
+			)
 		}
 	}
 
 	// Tone map last so scaling down first means fewer pixels to convert.
-	for _, f := range tp.Tonemap {
+	for _, f := range e.Tonemap {
 		filters = append(filters, f.String())
 	}
 	return filters, nil
 }
 
-func (tp *TwoPass) buildAudioSelection(settings EncodeSettings) (audioMap, audioFilter string) {
-	if settings.NoAudio || len(tp.AudioStreams) == 0 {
+func (e *Encoder) buildAudioSelection(settings Settings) (audioMap, audioFilter string) {
+	if settings.NoAudio || len(e.AudioStreams) == 0 {
 		return "", ""
 	}
 
 	var selected []int
 	if !settings.AudioStreamsSet {
-		selected = make([]int, len(tp.AudioStreams))
-		for i := range tp.AudioStreams {
+		selected = make([]int, len(e.AudioStreams))
+		for i := range e.AudioStreams {
 			selected[i] = i
 		}
 	} else {
@@ -623,50 +626,50 @@ func (tp *TwoPass) buildAudioSelection(settings EncodeSettings) (audioMap, audio
 }
 
 // Run validates settings, builds FFmpeg commands, and runs one encode attempt (or returns commands for DryRun).
-func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOptions) (EncodeResult, error) {
+func (e *Encoder) Run(ctx context.Context, settings Settings, opts RunOptions) (Result, error) {
 	if settings.Codec == "" {
 		settings.Codec = "x264"
 	}
 
-	if settings.TargetFilesize > tp.InputFilesize {
-		return EncodeResult{}, &SettingError{
+	if settings.TargetFilesize > e.InputFilesize {
+		return Result{}, &SettingError{
 			Msg: fmt.Sprintf(
 				"Your target file size is larger than the input file.\n"+
 					"Input file size (in MiB):\t%.2f MiB\n"+
 					"Target file size (in MiB):\t%.2f MiB\n"+
 					"Note: File size is calculated in MiB (1 MiB = 1,048,576 bytes). "+
 					"macOS Finder uses MB (1 MB = 1,000,000 bytes), which may differ.",
-				tp.InputFilesize, settings.TargetFilesize,
+				e.InputFilesize, settings.TargetFilesize,
 			),
 		}
 	}
 
-	start, end, err := tp.ClipTimes(settings)
+	start, end, err := e.ClipTimes(settings)
 	if err != nil {
-		return EncodeResult{}, err
+		return Result{}, err
 	}
-	if err := tp.checkVideoSize(settings); err != nil {
-		return EncodeResult{}, err
+	if err := e.checkVideoSize(settings); err != nil {
+		return Result{}, err
 	}
-	if err := tp.checkAudioTracks(settings); err != nil {
-		return EncodeResult{}, err
+	if err := e.checkAudioTracks(settings); err != nil {
+		return Result{}, err
 	}
 
-	outputFile, err := tp.outputFilename(settings)
+	outputFile, err := e.outputFilename(settings)
 	if err != nil {
-		return EncodeResult{}, err
+		return Result{}, err
 	}
 
-	bitrate, err := tp.bitrateTargets(settings, end-start)
+	bitrate, err := e.bitrateTargets(settings, end-start)
 	if err != nil {
-		return EncodeResult{}, err
+		return Result{}, err
 	}
 
-	videoFilters, err := tp.buildVideoFilters(settings)
+	videoFilters, err := e.buildVideoFilters(settings)
 	if err != nil {
-		return EncodeResult{}, err
+		return Result{}, err
 	}
-	audioMap, audioFilter := tp.buildAudioSelection(settings)
+	audioMap, audioFilter := e.buildAudioSelection(settings)
 
 	profile, ok := LookupCodec(settings.Codec)
 	if !ok {
@@ -675,53 +678,53 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 
 	outFramerate := 0
 	if settings.Framerate > 0 {
-		if settings.Framerate < tp.InitFramerate {
+		if settings.Framerate < e.InitFramerate {
 			outFramerate = settings.Framerate
 		} else {
-			tp.logger.Print(Red(fmt.Sprintf(
-				"Desired framerate (%d) is more than original framerate (%d).\nKeeping the original framerate...",
-				settings.Framerate, tp.InitFramerate,
-			)))
+			e.logger.Printf(
+				"Desired framerate (%d) is more than original framerate (%d). Keeping the original framerate...",
+				settings.Framerate, e.InitFramerate,
+			)
 		}
 	}
 
-	major, hasMajor := FFmpegMajorVersion(tp.Probe)
+	major, hasMajor := FFmpegMajorVersion(e.Probe)
 	base := passBuildInput{
-		inputFile:    tp.Filename,
+		inputFile:    e.Filename,
 		outputFile:   outputFile,
 		startTS:      SecondsToTimestamp(start),
 		endTS:        SecondsToTimestamp(end),
 		codec:        profile,
 		codecName:    settings.Codec,
-		fpsFlag:      FPSModeFlag(tp.Probe),
+		fpsFlag:      FPSModeFlag(e.Probe),
 		ffmpegMajor:  major,
 		hasMajor:     hasMajor,
 		framerate:    outFramerate,
-		tonemap:      tp.Tonemap,
+		tonemap:      e.Tonemap,
 		videoFilters: videoFilters,
 		audioMap:     audioMap,
 		audioFilter:  audioFilter,
-		audioBitrate: tp.AudioBitrate(settings),
+		audioBitrate: e.AudioBitrate(settings),
 		bitrate:      bitrate,
-		goos:         tp.goos,
+		goos:         e.goos,
 	}
 
 	// Display commands omit logging flags and the temporary stats directory so users can copy-paste them.
 	var commands []string
 	if !profile.Hardware {
-		commands = append(commands, CommandForDisplayOS(buildPass1Args(base), tp.goos))
+		commands = append(commands, commandForDisplayOS(buildPass1Args(base), e.goos))
 	}
-	commands = append(commands, CommandForDisplayOS(buildPass2Args(base), tp.goos))
+	commands = append(commands, commandForDisplayOS(buildPass2Args(base), e.goos))
 
 	if opts.DryRun {
-		return EncodeResult{OutputFilename: outputFile, OutputFilesize: 0, Commands: commands}, nil
+		return Result{OutputFilename: outputFile, OutputFilesize: 0, Commands: commands}, nil
 	}
 
 	logDir := opts.LogDir
 	if logDir == "" {
 		dir, err := os.MkdirTemp("", "ff4d-*")
 		if err != nil {
-			return EncodeResult{}, fmt.Errorf("create temp stats directory: %w", err)
+			return Result{}, fmt.Errorf("create temp stats directory: %w", err)
 		}
 		defer os.RemoveAll(dir)
 		logDir = dir
@@ -751,9 +754,9 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 
 	if !profile.Hardware {
 		if opts.ReuseFirstPass {
-			fmt.Fprintln(tp.stdout, "Reusing the first pass's stats")
+			fmt.Fprintln(e.stdout, "Reusing the first pass's stats")
 		} else {
-			fmt.Fprintln(tp.stdout, "Performing first pass")
+			fmt.Fprintln(e.stdout, "Performing first pass")
 			pass1In := execBase
 			if opts.OnPass != nil {
 				progressFile := filepath.Join(logDir, "first-progress.txt")
@@ -762,13 +765,13 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 				opts.OnPass("first", progressFile)
 			}
 			args := buildPass1Args(pass1In)
-			if err := tp.runner.RunFFmpeg(ctx, args); err != nil {
+			if err := e.runner.RunFFmpeg(ctx, args); err != nil {
 				if ctx.Err() != nil {
-					return EncodeResult{}, ctx.Err()
+					return Result{}, ctx.Err()
 				}
-				return EncodeResult{}, &FFmpegError{
+				return Result{}, &FFmpegError{
 					PassName: "first",
-					Command:  CommandForDisplayOS(args, tp.goos),
+					Command:  commandForDisplayOS(args, e.goos),
 					Err:      err,
 				}
 			}
@@ -778,9 +781,9 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 	passName := "second"
 	if profile.Hardware {
 		passName = "single"
-		fmt.Fprintln(tp.stdout, "Performing single pass (hardware encoder)")
+		fmt.Fprintln(e.stdout, "Performing single pass (hardware encoder)")
 	} else {
-		fmt.Fprintln(tp.stdout, "\nPerforming second pass")
+		fmt.Fprintln(e.stdout, "\nPerforming second pass")
 	}
 
 	pass2In := execBase
@@ -793,23 +796,23 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 		opts.OnPass(passName, progressFile)
 	}
 	args := buildPass2Args(pass2In)
-	if err := tp.runner.RunFFmpeg(ctx, args); err != nil {
+	if err := e.runner.RunFFmpeg(ctx, args); err != nil {
 		if ctx.Err() != nil {
-			return EncodeResult{}, ctx.Err()
+			return Result{}, ctx.Err()
 		}
-		return EncodeResult{}, &FFmpegError{
+		return Result{}, &FFmpegError{
 			PassName: passName,
-			Command:  CommandForDisplayOS(args, tp.goos),
+			Command:  commandForDisplayOS(args, e.goos),
 			Hint:     hint,
 			Err:      err,
 		}
 	}
 
-	bytesWritten, err := tp.fileSize(outputFile)
+	bytesWritten, err := e.fileSize(outputFile)
 	if err != nil {
-		return EncodeResult{}, fmt.Errorf("stat encoded output %s: %w", outputFile, err)
+		return Result{}, fmt.Errorf("stat encoded output %s: %w", outputFile, err)
 	}
-	return EncodeResult{
+	return Result{
 		OutputFilename: outputFile,
 		OutputFilesize: float64(bytesWritten) * FileSizeMult,
 		Commands:       commands,
@@ -820,38 +823,39 @@ func (tp *TwoPass) Run(ctx context.Context, settings EncodeSettings, opts RunOpt
 // Retries reuse the first attempt's two-pass stats because only the target bitrate changes.
 func RunLoop(
 	ctx context.Context,
-	tp *TwoPass,
-	settings EncodeSettings,
+	enc *Encoder,
+	settings Settings,
 	approx bool,
 	onPass PassCallback,
-) (EncodeResult, error) {
+) (Result, error) {
 	targetFilesize := settings.TargetFilesize
 
 	logDir, err := os.MkdirTemp("", "ff4d-*")
 	if err != nil {
-		return EncodeResult{}, fmt.Errorf("create temp stats directory: %w", err)
+		return Result{}, fmt.Errorf("create temp stats directory: %w", err)
 	}
 	defer os.RemoveAll(logDir)
 
 	attempt := 1
 	for {
-		result, err := tp.Run(ctx, settings, RunOptions{
+		result, err := enc.Run(ctx, settings, RunOptions{
 			OnPass:         onPass,
 			LogDir:         logDir,
 			ReuseFirstPass: attempt > 1,
 		})
 		if err != nil {
-			return EncodeResult{}, err
+			return Result{}, err
 		}
 
 		if result.OutputFilesize < targetFilesize || approx {
 			return result, nil
 		}
 
-		fmt.Fprintln(tp.stdout, Red(fmt.Sprintf(
-			"The output file size (%.2fMB) is still above the target of %gMB.\nRestarting...",
+		fmt.Fprintf(
+			enc.stdout,
+			"The output file size (%.2fMB) is still above the target of %gMB.\nRestarting...\n",
 			result.OutputFilesize, targetFilesize,
-		)))
+		)
 		_ = os.Remove(result.OutputFilename)
 
 		// Scale down by overshoot, always dropping at least MinRetryStep so near-misses don't repeat.

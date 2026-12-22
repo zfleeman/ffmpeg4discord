@@ -6,16 +6,21 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
 
 	"github.com/zfleeman/ffmpeg4discord/internal/cli"
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 	"github.com/zfleeman/ffmpeg4discord/internal/version"
 	"github.com/zfleeman/ffmpeg4discord/internal/web"
+)
+
+const (
+	ansiRed    = "\033[31m"
+	ansiYellow = "\033[33m"
+	ansiReset  = "\033[0m"
 )
 
 type appDeps struct {
@@ -23,7 +28,7 @@ type appDeps struct {
 	stderr      io.Writer
 	parseArgs   func(argv []string) (cli.Args, error)
 	checkUpdate func(ctx context.Context) version.Info
-	newTwoPass  func(ctx context.Context, filename string) (*twopass.TwoPass, error)
+	newEncoder  func(ctx context.Context, filename string) (*encode.Encoder, error)
 	runLoop     web.LoopFunc
 	serveWeb    func(ctx context.Context, srv *web.Server, port int) error
 }
@@ -34,8 +39,8 @@ func defaultDeps() appDeps {
 		stderr:      os.Stderr,
 		parseArgs:   cli.Parse,
 		checkUpdate: version.Check,
-		newTwoPass:  twopass.New,
-		runLoop:     twopass.RunLoop,
+		newEncoder:  encode.New,
+		runLoop:     encode.RunLoop,
 		serveWeb: func(ctx context.Context, srv *web.Server, port int) error {
 			return srv.ListenAndServe(ctx, port, web.OpenBrowser)
 		},
@@ -50,14 +55,12 @@ func main() {
 }
 
 func run(ctx context.Context, argv []string, deps appDeps) int {
-	logger := log.New(deps.stderr, "", 0)
-
 	args, err := deps.parseArgs(argv)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		logger.Print(err)
+		printError(deps.stderr, err.Error())
 		return 1
 	}
 
@@ -69,93 +72,86 @@ func run(ctx context.Context, argv []string, deps appDeps) int {
 		fmt.Fprintln(deps.stdout, "ffmpeg4discord")
 	}
 	if ver.UpdateAvailable() {
-		fmt.Fprintf(
-			deps.stdout,
-			"\033[33mUpdate available: v%s (you are running v%s).\nDownload the latest release: %s\033[0m\n",
+		notice := fmt.Sprintf(
+			"Update available: v%s (you are running v%s).\nDownload the latest release: %s",
 			ver.Latest, ver.Current, ver.ReleaseURL,
 		)
+		fmt.Fprintln(deps.stdout, colorize(deps.stdout, ansiYellow, notice))
 	}
 
 	if args.Web && args.DryRun {
-		logger.Print("--dry-run is ignored with --web. Pick your settings in the browser instead.")
+		fmt.Fprintln(deps.stderr, "--dry-run is ignored with --web. Pick your settings in the browser instead.")
 	}
 
 	absInput, err := filepath.Abs(args.Filename)
 	if err != nil {
-		logger.Printf("invalid input path %q: %v", args.Filename, err)
+		printError(deps.stderr, fmt.Sprintf("invalid input path %q: %v", args.Filename, err))
 		return 1
 	}
 
-	settings := settingsFromArgs(args)
-
-	tp, err := deps.newTwoPass(ctx, absInput)
+	enc, err := deps.newEncoder(ctx, absInput)
 	if err != nil {
-		logger.Print(err)
+		printError(deps.stderr, err.Error())
 		return 1
 	}
 
 	if args.Web {
 		// Validate initial --from / --to flags before launching the local server.
-		if _, _, err := tp.ClipTimes(settings); err != nil {
-			logger.Print(err)
+		if _, _, err := enc.ClipTimes(args.Settings); err != nil {
+			printError(deps.stderr, err.Error())
 			return 1
 		}
-		srv := web.NewServer(tp, settings, args.Approx, ver, web.ServerOptions{
+		srv := web.NewServer(enc, args.Settings, args.Approx, ver, web.ServerOptions{
 			RunLoop: deps.runLoop,
-			Logger:  logger,
 			Context: ctx,
 		})
 		if err := deps.serveWeb(ctx, srv, args.Port); err != nil && !errors.Is(err, context.Canceled) {
-			logger.Print(err)
+			printError(deps.stderr, err.Error())
 			return 1
 		}
 		return 0
 	}
 
-	var result twopass.EncodeResult
+	var result encode.Result
 	if args.DryRun {
-		result, err = tp.Run(ctx, settings, twopass.RunOptions{DryRun: true})
+		result, err = enc.Run(ctx, args.Settings, encode.RunOptions{DryRun: true})
 	} else {
-		result, err = deps.runLoop(ctx, tp, settings, args.Approx, nil)
+		result, err = deps.runLoop(ctx, enc, args.Settings, args.Approx, nil)
 	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			logger.Print("Cancelled.")
+			fmt.Fprintln(deps.stderr, "Cancelled.")
 			return 130
 		}
-		logger.Print(err)
+		printError(deps.stderr, err.Error())
 		return 1
 	}
 
 	if args.DryRun {
-		fmt.Fprintln(deps.stdout, twopass.FormatCommands(result.Commands))
+		fmt.Fprintln(deps.stdout, encode.FormatCommands(result.Commands))
 		if !args.Approx {
 			fmt.Fprintln(deps.stdout, "\nIf the output lands over the target size, ff4d re-encodes it at a lower bitrate.")
 		}
 		return 0
 	}
 
-	fmt.Fprintf(deps.stdout, "\n%s\n\n%s\n", twopass.FormatCommands(result.Commands), web.SuccessMessage(result))
+	fmt.Fprintf(deps.stdout, "\n%s\n\n%s\n", encode.FormatCommands(result.Commands), encode.SuccessMessage(result))
 	return 0
 }
 
-func settingsFromArgs(args cli.Args) twopass.EncodeSettings {
-	return twopass.EncodeSettings{
-		TargetFilesize:  args.TargetFilesize,
-		Output:          args.Output,
-		Start:           args.Start,
-		End:             args.End,
-		FilenameTimes:   args.FilenameTimes,
-		AudioBitrate:    args.AudioBitrate,
-		Codec:           args.Codec,
-		Crop:            args.Crop,
-		Resolution:      args.Resolution,
-		Framerate:       args.Framerate,
-		NoAudio:         args.NoAudio,
-		Amix:            args.Amix,
-		AmixNormalize:   args.AmixNormalize,
-		AudioStreams:    args.AudioStreams,
-		AudioStreamsSet: args.AudioStreamsSet,
-		Verbose:         args.Verbose,
+func printError(w io.Writer, msg string) {
+	fmt.Fprintln(w, colorize(w, ansiRed, msg))
+}
+
+// colorize wraps text in ANSI codes only when w is an interactive terminal.
+func colorize(w io.Writer, code, text string) string {
+	f, ok := w.(*os.File)
+	if !ok {
+		return text
 	}
+	info, err := f.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return text
+	}
+	return code + text + ansiReset
 }

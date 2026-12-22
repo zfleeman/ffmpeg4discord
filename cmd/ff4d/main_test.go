@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/zfleeman/ffmpeg4discord/internal/cli"
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 	"github.com/zfleeman/ffmpeg4discord/internal/version"
 	"github.com/zfleeman/ffmpeg4discord/internal/web"
 )
@@ -41,11 +41,11 @@ func makeTestDeps(args cli.Args) (appDeps, *bytes.Buffer, *bytes.Buffer) {
 		checkUpdate: func(context.Context) version.Info {
 			return version.Info{Current: "1.0.0", Latest: "1.0.0", ReleaseURL: version.ReleasesPageURL}
 		},
-		newTwoPass: func(ctx context.Context, filename string) (*twopass.TwoPass, error) {
-			return twopass.NewWithOptions(ctx, filename, twopass.Options{Runner: fakeProbeRunner{}, GOOS: "linux"})
+		newEncoder: func(ctx context.Context, filename string) (*encode.Encoder, error) {
+			return encode.NewWithRunner(ctx, filename, fakeProbeRunner{})
 		},
-		runLoop: func(_ context.Context, _ *twopass.TwoPass, _ twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
-			return twopass.EncodeResult{
+		runLoop: func(_ context.Context, _ *encode.Encoder, _ encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
+			return encode.Result{
 				OutputFilename: "output.mp4",
 				OutputFilesize: 5,
 				Commands:       []string{"ffmpeg -i file.mp4 output.mp4"},
@@ -66,9 +66,8 @@ func TestRunHelpExitsZero(t *testing.T) {
 
 func TestRunCLIEncodeAndUpdateBanner(t *testing.T) {
 	deps, stdout, _ := makeTestDeps(cli.Args{
-		Filename:       "clip.mp4",
-		TargetFilesize: 10,
-		Codec:          "x264",
+		Filename: "clip.mp4",
+		Settings: encode.Settings{TargetFilesize: 10, Codec: "x264"},
 	})
 	deps.checkUpdate = func(context.Context) version.Info {
 		return version.Info{Current: "1.0.0", Latest: "1.1.0", ReleaseURL: "https://example.com/release"}
@@ -89,21 +88,24 @@ func TestRunCLIEncodeAndUpdateBanner(t *testing.T) {
 			t.Fatalf("stdout missing %q:\n%s", want, out)
 		}
 	}
+	// Non-TTY buffers should receive plain text with no ANSI escape codes.
+	if strings.Contains(out, "\033[") {
+		t.Fatalf("unexpected ANSI codes in non-TTY output:\n%s", out)
+	}
 }
 
 func TestRunDryRunPrintsCommandsWithoutEncoding(t *testing.T) {
 	for _, approx := range []bool{false, true} {
 		loopCalled := false
 		deps, stdout, _ := makeTestDeps(cli.Args{
-			Filename:       "clip.mp4",
-			TargetFilesize: 10,
-			Codec:          "x264",
-			DryRun:         true,
-			Approx:         approx,
+			Filename: "clip.mp4",
+			DryRun:   true,
+			Approx:   approx,
+			Settings: encode.Settings{TargetFilesize: 10, Codec: "x264"},
 		})
-		deps.runLoop = func(_ context.Context, _ *twopass.TwoPass, _ twopass.EncodeSettings, _ bool, _ twopass.PassCallback) (twopass.EncodeResult, error) {
+		deps.runLoop = func(_ context.Context, _ *encode.Encoder, _ encode.Settings, _ bool, _ encode.PassCallback) (encode.Result, error) {
 			loopCalled = true
-			return twopass.EncodeResult{}, nil
+			return encode.Result{}, nil
 		}
 
 		if code := run(context.Background(), nil, deps); code != 0 {
@@ -122,12 +124,11 @@ func TestRunDryRunPrintsCommandsWithoutEncoding(t *testing.T) {
 func TestRunWebModeWarningsAndValidation(t *testing.T) {
 	servedPort := 0
 	deps, _, stderr := makeTestDeps(cli.Args{
-		Filename:       "clip.mp4",
-		TargetFilesize: 10,
-		Codec:          "x264",
-		Web:            true,
-		DryRun:         true,
-		Port:           5123,
+		Filename: "clip.mp4",
+		Web:      true,
+		DryRun:   true,
+		Port:     5123,
+		Settings: encode.Settings{TargetFilesize: 10, Codec: "x264"},
 	})
 	deps.serveWeb = func(_ context.Context, _ *web.Server, port int) error {
 		servedPort = port
@@ -143,13 +144,15 @@ func TestRunWebModeWarningsAndValidation(t *testing.T) {
 
 	// Bad trim times prevent the web server from starting.
 	badDeps, _, badStderr := makeTestDeps(cli.Args{
-		Filename:       "clip.mp4",
-		TargetFilesize: 10,
-		Codec:          "x264",
-		Start:          "00:01:00",
-		End:            "00:00:10",
-		Web:            true,
-		Port:           5123,
+		Filename: "clip.mp4",
+		Web:      true,
+		Port:     5123,
+		Settings: encode.Settings{
+			TargetFilesize: 10,
+			Codec:          "x264",
+			Start:          "00:01:00",
+			End:            "00:00:10",
+		},
 	})
 	called := false
 	badDeps.serveWeb = func(context.Context, *web.Server, int) error {
@@ -162,19 +165,23 @@ func TestRunWebModeWarningsAndValidation(t *testing.T) {
 }
 
 func TestRunErrorsAndCancellation(t *testing.T) {
-	// Probe failure returns exit code 1 with clean message.
-	deps, _, stderr := makeTestDeps(cli.Args{Filename: "nope.mp4", TargetFilesize: 10, Codec: "x264"})
-	deps.newTwoPass = func(context.Context, string) (*twopass.TwoPass, error) {
+	deps, _, stderr := makeTestDeps(cli.Args{
+		Filename: "nope.mp4",
+		Settings: encode.Settings{TargetFilesize: 10, Codec: "x264"},
+	})
+	deps.newEncoder = func(context.Context, string) (*encode.Encoder, error) {
 		return nil, errors.New("nope.mp4: No such file or directory")
 	}
 	if code := run(context.Background(), nil, deps); code != 1 || !strings.Contains(stderr.String(), "No such file") {
 		t.Fatalf("code=%d stderr=%q", code, stderr.String())
 	}
 
-	// Context cancellation returns 130 (SIGINT).
-	cancelDeps, _, cancelStderr := makeTestDeps(cli.Args{Filename: "clip.mp4", TargetFilesize: 10, Codec: "x264"})
-	cancelDeps.runLoop = func(context.Context, *twopass.TwoPass, twopass.EncodeSettings, bool, twopass.PassCallback) (twopass.EncodeResult, error) {
-		return twopass.EncodeResult{}, context.Canceled
+	cancelDeps, _, cancelStderr := makeTestDeps(cli.Args{
+		Filename: "clip.mp4",
+		Settings: encode.Settings{TargetFilesize: 10, Codec: "x264"},
+	})
+	cancelDeps.runLoop = func(context.Context, *encode.Encoder, encode.Settings, bool, encode.PassCallback) (encode.Result, error) {
+		return encode.Result{}, context.Canceled
 	}
 	if code := run(context.Background(), nil, cancelDeps); code != 130 || !strings.Contains(cancelStderr.String(), "Cancelled.") {
 		t.Fatalf("code=%d stderr=%q", code, cancelStderr.String())

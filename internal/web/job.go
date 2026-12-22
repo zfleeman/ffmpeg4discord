@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 )
 
 var (
@@ -55,11 +55,11 @@ func ProgressSeconds(progressFile string) (float64, bool) {
 // LoopFunc runs the retry encode loop; tests can replace it to avoid invoking FFmpeg.
 type LoopFunc func(
 	ctx context.Context,
-	tp *twopass.TwoPass,
-	settings twopass.EncodeSettings,
+	enc *encode.Encoder,
+	settings encode.Settings,
 	approx bool,
-	onPass twopass.PassCallback,
-) (twopass.EncodeResult, error)
+	onPass encode.PassCallback,
+) (encode.Result, error)
 
 // EncodeJob tracks a background Web UI encode while the browser polls /status.
 type EncodeJob struct {
@@ -72,14 +72,13 @@ type EncodeJob struct {
 	passName     string
 	progressFile string
 	passStarted  time.Time
-	result       twopass.EncodeResult
+	result       encode.Result
 	errors       []string
 	now          func() time.Time
 	logger       *log.Logger
 }
 
-// NewEncodeJob creates a running job for the submitted form values.
-func NewEncodeJob(values FormValues, clipSeconds float64, codec string, now func() time.Time, logger *log.Logger) *EncodeJob {
+func newEncodeJob(values FormValues, clipSeconds float64, codec string, now func() time.Time, logger *log.Logger) *EncodeJob {
 	if now == nil {
 		now = time.Now
 	}
@@ -110,8 +109,8 @@ func (j *EncodeJob) StartPass(passName, progressFile string) {
 }
 
 // Run executes the encode loop and records the final result or user-facing error.
-func (j *EncodeJob) Run(ctx context.Context, runLoop LoopFunc, tp *twopass.TwoPass, settings twopass.EncodeSettings, approx bool) {
-	res, err := runLoop(ctx, tp, settings, approx, j.StartPass)
+func (j *EncodeJob) Run(ctx context.Context, runLoop LoopFunc, enc *encode.Encoder, settings encode.Settings, approx bool) {
+	res, err := runLoop(ctx, enc, settings, approx, j.StartPass)
 
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -122,8 +121,8 @@ func (j *EncodeJob) Run(ctx context.Context, runLoop LoopFunc, tp *twopass.TwoPa
 		return
 	}
 
-	var settingErr *twopass.SettingError
-	var ffErr *twopass.FFmpegError
+	var settingErr *encode.SettingError
+	var ffErr *encode.FFmpegError
 	switch {
 	case errors.As(err, &settingErr):
 		j.errors = []string{settingErr.Error()}
@@ -138,7 +137,7 @@ func (j *EncodeJob) Run(ctx context.Context, runLoop LoopFunc, tp *twopass.TwoPa
 }
 
 // Snapshot returns a thread-safe copy of the job state for rendering the index page.
-func (j *EncodeJob) Snapshot() (state string, values FormValues, res twopass.EncodeResult, errs []string) {
+func (j *EncodeJob) Snapshot() (state string, values FormValues, res encode.Result, errs []string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.state, j.values, j.result, append([]string(nil), j.errors...)

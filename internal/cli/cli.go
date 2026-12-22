@@ -6,83 +6,57 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"math/rand/v2"
-	"net"
 	"os"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 )
 
 // DefaultTargetFilesize is the default target output size in MiB.
 const DefaultTargetFilesize = 20.0
 
 // Args holds the fully parsed and merged CLI + config arguments for one ff4d run.
+// Embedding encode.Settings avoids duplicating encode fields or copying them manually in main.
 type Args struct {
-	Filename        string
-	Output          string
-	FilenameTimes   bool
-	Approx          bool
-	DryRun          bool
-	Start           string
-	End             string
-	TargetFilesize  float64
-	AudioBitrate    float64
-	Codec           string
-	Verbose         bool
-	Crop            string
-	Resolution      string
-	Framerate       int
-	NoAudio         bool
-	Amix            bool
-	AmixNormalize   bool
-	AudioStreams    []int
-	AudioStreamsSet bool // distinguishes "omitted/all" (false) from explicit empty [] (true)
-	Web             bool
-	Port            int
+	Filename string
+	Approx   bool
+	DryRun   bool
+	Web      bool
+	Port     int // 0 means let the OS pick a free port when --web is enabled
+	encode.Settings
 }
 
-// ParseOptions allows tests to control OS, config directory, port probing, and output streams.
-type ParseOptions struct {
-	GOOS          string
-	UserConfigDir func() (string, error)
-	IsPortInUse   func(port int) bool
-	RandPort      func() int
-	Stderr        io.Writer
-	Logger        *log.Logger
+type parseOptions struct {
+	goos          string
+	userConfigDir func() (string, error)
+	stderr        io.Writer
+	logger        *log.Logger
 }
 
 // Parse reads flags from argv (without the program name), merges any JSON config file,
 // validates all settings, and returns the resulting Args.
 func Parse(argv []string) (Args, error) {
-	return ParseWithOptions(argv, ParseOptions{})
+	return parseWithOptions(argv, parseOptions{})
 }
 
-// ParseWithOptions is Parse with injectable OS/IO hooks for unit testing.
-func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
-	if opts.GOOS == "" {
-		opts.GOOS = runtime.GOOS
+func parseWithOptions(argv []string, opts parseOptions) (Args, error) {
+	if opts.goos == "" {
+		opts.goos = runtime.GOOS
 	}
-	if opts.UserConfigDir == nil {
-		opts.UserConfigDir = os.UserConfigDir
+	if opts.userConfigDir == nil {
+		opts.userConfigDir = os.UserConfigDir
 	}
-	if opts.IsPortInUse == nil {
-		opts.IsPortInUse = IsPortInUse
+	if opts.stderr == nil {
+		opts.stderr = os.Stderr
 	}
-	if opts.RandPort == nil {
-		opts.RandPort = func() int { return 5000 + rand.IntN(1001) }
-	}
-	if opts.Stderr == nil {
-		opts.Stderr = os.Stderr
-	}
-	if opts.Logger == nil {
-		opts.Logger = log.Default()
+	if opts.logger == nil {
+		opts.logger = log.Default()
 	}
 
-	availableCodecs := twopass.AvailableCodecsForOS(opts.GOOS)
+	availableCodecs := encode.AvailableCodecsForOS(opts.goos)
 
 	var (
 		args        Args
@@ -92,12 +66,12 @@ func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
 	)
 
 	fs := flag.NewFlagSet("ff4d", flag.ContinueOnError)
-	fs.SetOutput(opts.Stderr)
+	fs.SetOutput(opts.stderr)
 	fs.Usage = func() {
-		printUsage(opts.Stderr, availableCodecs)
+		printUsage(opts.stderr, availableCodecs)
 	}
 
-	// Register each option with both its short and long name pointing to the same variable.
+	// Register each option with both its short and long name pointing to the same field.
 	fs.StringVar(&args.Output, "o", "", "")
 	fs.StringVar(&args.Output, "output", "", "")
 
@@ -111,8 +85,8 @@ func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
 	fs.Float64Var(&args.TargetFilesize, "s", DefaultTargetFilesize, "")
 	fs.Float64Var(&args.TargetFilesize, "target-filesize", DefaultTargetFilesize, "")
 
-	fs.Float64Var(&args.AudioBitrate, "a", twopass.FallbackAudioBitrateKbps, "")
-	fs.Float64Var(&args.AudioBitrate, "audio-br", twopass.FallbackAudioBitrateKbps, "")
+	fs.Float64Var(&args.AudioBitrate, "a", encode.FallbackAudioBitrateKbps, "")
+	fs.Float64Var(&args.AudioBitrate, "audio-br", encode.FallbackAudioBitrateKbps, "")
 
 	fs.StringVar(&args.Codec, "c", "x264", "")
 	fs.StringVar(&args.Codec, "codec", "x264", "")
@@ -179,21 +153,17 @@ func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
 
 	// Resolve default config file when neither --config nor --no-config was given.
 	if configPath == "" && !noConfig {
-		if found, ok := findDefaultConfig(opts.UserConfigDir, opts.Logger); ok {
+		if found, ok := findDefaultConfig(opts.userConfigDir, opts.logger); ok {
 			configPath = found
 		}
 	}
 
-	var configAstreams any
-	var configAstreamsSet bool
 	if configPath != "" {
-		merged, err := loadConfigChain(configPath, availableCodecs)
+		cfg, err := loadConfigChain(configPath, availableCodecs)
 		if err != nil {
 			return Args{}, err
 		}
-		if err := applyConfig(&args, merged, explicit, &configAstreams, &configAstreamsSet); err != nil {
-			return Args{}, err
-		}
+		applyConfig(&args, cfg, explicit)
 	}
 
 	if !slices.Contains(availableCodecs, args.Codec) {
@@ -203,16 +173,8 @@ func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
 		)
 	}
 
-	// Parse --astreams from the CLI if set, otherwise from the JSON config.
 	if explicit["astreams"] {
-		streams, set, err := parseAstreams(astreamsRaw)
-		if err != nil {
-			return Args{}, err
-		}
-		args.AudioStreams = streams
-		args.AudioStreamsSet = set
-	} else if configAstreamsSet {
-		streams, set, err := parseAstreams(configAstreams)
+		streams, set, err := parseAstreamsCSV(astreamsRaw)
 		if err != nil {
 			return Args{}, err
 		}
@@ -225,75 +187,22 @@ func ParseWithOptions(argv []string, opts ParseOptions) (Args, error) {
 		args.Amix = true
 	}
 
-	if args.Web {
-		args.Port = assignPort(args.Port, opts.IsPortInUse, opts.RandPort, opts.Logger)
-	} else {
+	if !args.Web {
 		args.Port = 0
 	}
 
 	return args, nil
 }
 
-// IsPortInUse reports whether 127.0.0.1:port cannot be bound because something is already listening on it.
-func IsPortInUse(port int) bool {
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
-	if err != nil {
-		return true
-	}
-	_ = ln.Close()
-	return false
-}
-
-func assignPort(requested int, inUse func(int) bool, pick func() int, logger *log.Logger) int {
-	port := requested
-	if port == 0 {
-		port = pick()
-	}
-	for inUse(port) {
-		logger.Printf("Port %d is already in use. Retrying with a new port.", port)
-		port = pick()
-	}
-	return port
-}
-
-// parseAstreams converts a comma-separated string ("0,2") or JSON slice ([0, 2]) into
-// unique 0-based stream indices while preserving order.
-func parseAstreams(raw any) ([]int, bool, error) {
-	if raw == nil {
+// parseAstreamsCSV parses a comma-separated list of 0-based stream numbers ("0, 2,2" -> [0, 2]).
+func parseAstreamsCSV(raw string) ([]int, bool, error) {
+	if raw == "" {
 		return nil, false, nil
 	}
+	return parseStreamParts(strings.Split(raw, ","), raw)
+}
 
-	var parts []string
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return nil, false, nil
-		}
-		parts = strings.Split(v, ",")
-	case []any:
-		if len(v) == 0 {
-			return []int{}, true, nil
-		}
-		parts = make([]string, 0, len(v))
-		for _, item := range v {
-			switch n := item.(type) {
-			case float64:
-				if n != float64(int(n)) {
-					return nil, false, invalidAstreamsErr(raw)
-				}
-				parts = append(parts, strconv.Itoa(int(n)))
-			case int:
-				parts = append(parts, strconv.Itoa(n))
-			case string:
-				parts = append(parts, n)
-			default:
-				return nil, false, invalidAstreamsErr(raw)
-			}
-		}
-	default:
-		return nil, false, invalidAstreamsErr(raw)
-	}
-
+func parseStreamParts(parts []string, raw any) ([]int, bool, error) {
 	seen := make(map[int]bool, len(parts))
 	out := make([]int, 0, len(parts))
 	for _, part := range parts {
@@ -360,8 +269,8 @@ Options:
       --config <file>           JSON file containing saved configuration
       --no-config               Do not read the default configuration file
       --web                     Launch the Web UI in your browser
-  -p, --port <num>              Local port for the Web UI (default: random free port 5000-6000)
+  -p, --port <num>              Local port for the Web UI (default: OS-assigned free port)
 
 For more help: https://github.com/zfleeman/ffmpeg4discord
-`, DefaultTargetFilesize, twopass.FallbackAudioBitrateKbps, strings.Join(codecs, ", "))
+`, DefaultTargetFilesize, encode.FallbackAudioBitrateKbps, strings.Join(codecs, ", "))
 }

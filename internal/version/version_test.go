@@ -70,7 +70,7 @@ func TestCheckWithClientSuccess(t *testing.T) {
 		}),
 	}
 
-	info := CheckWithClient(context.Background(), client, LatestReleaseAPI, "v1.0.0")
+	info := checkWithClient(context.Background(), client, LatestReleaseAPI, "v1.0.0")
 	if info.Current != "1.0.0" || info.Latest != "1.2.3" || !info.UpdateAvailable() {
 		t.Fatalf("unexpected Info: %+v", info)
 	}
@@ -86,7 +86,7 @@ func TestCheckWithClientHandlesFailuresGracefully(t *testing.T) {
 			return fakeResponse(http.StatusForbidden, "rate limited"), nil
 		}),
 	}
-	if info := CheckWithClient(context.Background(), client403, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
+	if info := checkWithClient(context.Background(), client403, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
 		t.Fatalf("expected no latest version on 403, got %+v", info)
 	}
 
@@ -96,7 +96,7 @@ func TestCheckWithClientHandlesFailuresGracefully(t *testing.T) {
 			return fakeResponse(http.StatusOK, "not json"), nil
 		}),
 	}
-	if info := CheckWithClient(context.Background(), clientBad, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
+	if info := checkWithClient(context.Background(), clientBad, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
 		t.Fatalf("expected no latest version on bad JSON, got %+v", info)
 	}
 
@@ -106,7 +106,7 @@ func TestCheckWithClientHandlesFailuresGracefully(t *testing.T) {
 			return nil, errors.New("no network")
 		}),
 	}
-	if info := CheckWithClient(context.Background(), clientErr, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
+	if info := checkWithClient(context.Background(), clientErr, LatestReleaseAPI, "1.0.0"); info.Latest != "" || info.UpdateAvailable() {
 		t.Fatalf("expected no latest version on network error, got %+v", info)
 	}
 }

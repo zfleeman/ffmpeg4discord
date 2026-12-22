@@ -1,4 +1,4 @@
-package twopass
+package encode
 
 import (
 	"fmt"

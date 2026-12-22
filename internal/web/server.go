@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"log"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zfleeman/ffmpeg4discord/internal/twopass"
+	"github.com/zfleeman/ffmpeg4discord/internal/encode"
 	"github.com/zfleeman/ffmpeg4discord/internal/version"
 )
 
@@ -113,38 +114,28 @@ type pageData struct {
 	Errors             []string
 }
 
-// SuccessMessage formats the completion message shared by CLI and Web UI.
-func SuccessMessage(res twopass.EncodeResult) string {
-	absPath, err := filepath.Abs(res.OutputFilename)
-	if err != nil {
-		absPath = res.OutputFilename
-	}
-	size := math.Round(res.OutputFilesize*100) / 100
-	return fmt.Sprintf("Your compressed video file (%gMB) is located at %s", size, absPath)
-}
-
-// SourceFactsFromTwoPass extracts input metadata for the Web UI's client-side checks.
-func SourceFactsFromTwoPass(tp *twopass.TwoPass) SourceFacts {
+// SourceFactsFromEncoder extracts input metadata for the Web UI's client-side checks.
+func SourceFactsFromEncoder(enc *encode.Encoder) SourceFacts {
 	var audioKbps *float64
-	if tp.SourceAudioBR > 0 {
-		v := tp.SourceAudioBR / 1000
+	if enc.SourceAudioBR > 0 {
+		v := enc.SourceAudioBR / 1000
 		audioKbps = &v
 	}
 	return SourceFacts{
-		Duration:    tp.Duration,
-		Width:       tp.Width,
-		Height:      tp.Height,
-		Framerate:   tp.InitFramerate,
-		SizeMiB:     tp.InputFilesize,
-		AudioTracks: len(tp.AudioStreams),
+		Duration:    enc.Duration,
+		Width:       enc.Width,
+		Height:      enc.Height,
+		Framerate:   enc.InitFramerate,
+		SizeMiB:     enc.InputFilesize,
+		AudioTracks: len(enc.AudioStreams),
 		AudioKbps:   audioKbps,
 	}
 }
 
 // Server serves the local ffmpeg4discord Web UI and coordinates single-job background encodes.
 type Server struct {
-	twopass     *twopass.TwoPass
-	defaults    twopass.EncodeSettings
+	encoder     *encode.Encoder
+	defaults    encode.Settings
 	approx      bool
 	codecs      []string
 	source      SourceFacts
@@ -159,34 +150,29 @@ type Server struct {
 	wg  sync.WaitGroup
 }
 
-// ServerOptions configures injectable dependencies for Server (primarily for testing).
+// ServerOptions configures optional dependencies for Server.
 type ServerOptions struct {
 	Codecs  []string
 	RunLoop LoopFunc
-	Now     func() time.Time
 	Logger  *log.Logger
 	Context context.Context
 }
 
-// NewServer creates a Web UI handler for tp with initial defaults from CLI flags.
+// NewServer creates a Web UI handler for enc with initial defaults from CLI flags.
 func NewServer(
-	tp *twopass.TwoPass,
-	defaults twopass.EncodeSettings,
+	enc *encode.Encoder,
+	defaults encode.Settings,
 	approx bool,
 	ver version.Info,
 	opts ServerOptions,
 ) *Server {
 	codecs := opts.Codecs
 	if len(codecs) == 0 {
-		codecs = twopass.AvailableCodecs()
+		codecs = encode.AvailableCodecs()
 	}
 	runLoop := opts.RunLoop
 	if runLoop == nil {
-		runLoop = twopass.RunLoop
-	}
-	nowFn := opts.Now
-	if nowFn == nil {
-		nowFn = time.Now
+		runLoop = encode.RunLoop
 	}
 	logger := opts.Logger
 	if logger == nil {
@@ -198,14 +184,14 @@ func NewServer(
 	}
 
 	return &Server{
-		twopass:     tp,
+		encoder:     enc,
 		defaults:    defaults,
 		approx:      approx,
 		codecs:      codecs,
-		source:      SourceFactsFromTwoPass(tp),
+		source:      SourceFactsFromEncoder(enc),
 		versionInfo: ver,
 		runLoop:     runLoop,
-		now:         nowFn,
+		now:         time.Now,
 		logger:      logger,
 		ctx:         ctx,
 	}
@@ -226,16 +212,25 @@ func (s *Server) Wait() {
 	s.wg.Wait()
 }
 
-// ListenAndServe runs the Web UI on 127.0.0.1:port until ctx is cancelled, then shuts down cleanly.
-func (s *Server) ListenAndServe(ctx context.Context, port int, openBrowser func(string)) error {
-	s.ctx = ctx
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	httpSrv := &http.Server{
-		Addr:    addr,
-		Handler: s.Handler(),
+// Listen binds 127.0.0.1:port atomically, avoiding port-check race conditions.
+// If port is 0 (or if a requested port is already taken), the OS picks an available port.
+func (s *Server) Listen(port int) (net.Listener, error) {
+	if port > 0 {
+		ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err == nil {
+			return ln, nil
+		}
+		s.logger.Printf("Port %d is already in use. Picking an available port.", port)
 	}
+	return net.Listen("tcp", "127.0.0.1:0")
+}
 
-	urlStr := "http://" + addr
+// Serve serves the Web UI on an already-bound listener until ctx is cancelled, then shuts down cleanly.
+func (s *Server) Serve(ctx context.Context, ln net.Listener, openBrowser func(string)) error {
+	s.ctx = ctx
+	httpSrv := &http.Server{Handler: s.Handler()}
+	urlStr := "http://" + ln.Addr().String()
+
 	if openBrowser != nil {
 		go func() {
 			select {
@@ -249,7 +244,7 @@ func (s *Server) ListenAndServe(ctx context.Context, port int, openBrowser func(
 	errCh := make(chan error, 1)
 	go func() {
 		s.logger.Printf("Serving Web UI at %s (press Ctrl+C to stop)", urlStr)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 			return
 		}
@@ -269,6 +264,15 @@ func (s *Server) ListenAndServe(ctx context.Context, port int, openBrowser func(
 	}
 }
 
+// ListenAndServe binds a local port and serves the Web UI until ctx is cancelled.
+func (s *Server) ListenAndServe(ctx context.Context, port int, openBrowser func(string)) error {
+	ln, err := s.Listen(port)
+	if err != nil {
+		return err
+	}
+	return s.Serve(ctx, ln, openBrowser)
+}
+
 // OpenBrowser launches the system default web browser pointing at rawURL.
 func OpenBrowser(rawURL string) {
 	var cmd *exec.Cmd
@@ -285,7 +289,7 @@ func OpenBrowser(rawURL string) {
 
 func (s *Server) handleVideo(w http.ResponseWriter, r *http.Request) {
 	// Serve only the single input video file, never exposing sibling files in its directory.
-	http.ServeFile(w, r, s.twopass.Filename)
+	http.ServeFile(w, r, s.encoder.Filename)
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -308,7 +312,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Unlock()
 
 	if job == nil {
-		values := formValuesFromSettings(s.twopass, s.defaults, s.approx)
+		values := formValuesFromSettings(s.encoder, s.defaults, s.approx)
 		s.renderPage(w, http.StatusOK, pageData{Values: values, AlertHidden: true})
 		return
 	}
@@ -323,8 +327,8 @@ func (s *Server) handleIndex(w http.ResponseWriter, _ *http.Request) {
 		s.renderPage(w, http.StatusOK, pageData{
 			Values:       values,
 			AlertHidden:  false,
-			Message:      SuccessMessage(res),
-			CommandsText: twopass.FormatCommands(res.Commands),
+			Message:      encode.SuccessMessage(res),
+			CommandsText: encode.FormatCommands(res.Commands),
 		})
 	}
 }
@@ -338,7 +342,7 @@ func (s *Server) handleEncode(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.job != nil && s.job.IsRunning() {
 		s.mu.Unlock()
-		values := formValuesFromRequest(s.twopass, s.defaults, s.approx, r.PostForm)
+		values := formValuesFromRequest(s.encoder, s.defaults, s.approx, r.PostForm)
 		s.renderPage(w, http.StatusConflict, pageData{
 			Values:      values,
 			Encoding:    true,
@@ -348,13 +352,13 @@ func (s *Server) handleEncode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	formSettings, formErrs := ParseEncodeForm(r.PostForm, s.twopass, s.codecs)
+	formSettings, formErrs := ParseEncodeForm(r.PostForm, s.encoder, s.codecs)
 	_, formApprox := r.PostForm["approx"]
 
 	if len(formErrs) == 0 {
 		// Pre-check with a dry run so bitrate/crop/resolution errors surface before progress starts.
-		if _, err := s.twopass.Run(r.Context(), formSettings, twopass.RunOptions{DryRun: true}); err != nil {
-			var settingErr *twopass.SettingError
+		if _, err := s.encoder.Run(r.Context(), formSettings, encode.RunOptions{DryRun: true}); err != nil {
+			var settingErr *encode.SettingError
 			if errors.As(err, &settingErr) {
 				formErrs = append(formErrs, settingErr.Error())
 			} else {
@@ -365,7 +369,7 @@ func (s *Server) handleEncode(w http.ResponseWriter, r *http.Request) {
 
 	if len(formErrs) > 0 {
 		s.mu.Unlock()
-		values := formValuesFromRequest(s.twopass, s.defaults, formApprox, r.PostForm)
+		values := formValuesFromRequest(s.encoder, s.defaults, formApprox, r.PostForm)
 		s.renderPage(w, http.StatusBadRequest, pageData{
 			Values:      values,
 			AlertHidden: true,
@@ -374,16 +378,16 @@ func (s *Server) handleEncode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	start, end, _ := s.twopass.ClipTimes(formSettings)
-	values := formValuesFromSettings(s.twopass, formSettings, formApprox)
-	job := NewEncodeJob(values, end-start, formSettings.Codec, s.now, s.logger)
+	start, end, _ := s.encoder.ClipTimes(formSettings)
+	values := formValuesFromSettings(s.encoder, formSettings, formApprox)
+	job := newEncodeJob(values, end-start, formSettings.Codec, s.now, s.logger)
 	s.job = job
 	s.wg.Add(1)
 	s.mu.Unlock()
 
 	go func() {
 		defer s.wg.Done()
-		job.Run(s.ctx, s.runLoop, s.twopass, formSettings, formApprox)
+		job.Run(s.ctx, s.runLoop, s.encoder, formSettings, formApprox)
 	}()
 
 	// 303 redirect ensures refreshing the progress page does not resubmit the form.
@@ -392,13 +396,13 @@ func (s *Server) handleEncode(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) renderPage(w http.ResponseWriter, statusCode int, data pageData) {
 	data.FileURL = "/video"
-	data.Duration = s.twopass.Duration
+	data.Duration = s.encoder.Duration
 	data.Source = s.source
 	data.VersionInfo = s.versionInfo
 	data.CodecOptions = buildCodecOptions(s.codecs)
-	data.AudioTracks = buildAudioTrackViews(s.twopass.AudioStreams)
-	data.VideoStreamDetails = buildStreamDetails(s.twopass.Probe.Streams, "video")
-	data.AudioStreamDetails = buildStreamDetails(s.twopass.Probe.Streams, "audio")
+	data.AudioTracks = buildAudioTrackViews(s.encoder.AudioStreams)
+	data.VideoStreamDetails = buildStreamDetails(s.encoder.Probe.Streams, "video")
+	data.AudioStreamDetails = buildStreamDetails(s.encoder.Probe.Streams, "audio")
 	if data.Encoding {
 		data.EncodingJS = template.JS("true")
 	} else {
@@ -416,7 +420,7 @@ func buildCodecOptions(codecs []string) []codecOption {
 	opts := make([]codecOption, 0, len(codecs))
 	for _, name := range codecs {
 		label := name
-		if profile, ok := twopass.LookupCodec(name); ok {
+		if profile, ok := encode.LookupCodec(name); ok {
 			label = profile.Label
 		}
 		opts = append(opts, codecOption{Name: name, Label: label})
@@ -424,7 +428,7 @@ func buildCodecOptions(codecs []string) []codecOption {
 	return opts
 }
 
-func buildAudioTrackViews(streams []twopass.ProbeStream) []audioTrackView {
+func buildAudioTrackViews(streams []encode.ProbeStream) []audioTrackView {
 	views := make([]audioTrackView, 0, len(streams))
 	for i, stream := range streams {
 		label := strconv.Itoa(i)
@@ -436,7 +440,7 @@ func buildAudioTrackViews(streams []twopass.ProbeStream) []audioTrackView {
 	return views
 }
 
-func buildStreamDetails(streams []twopass.ProbeStream, codecType string) []streamDetailView {
+func buildStreamDetails(streams []encode.ProbeStream, codecType string) []streamDetailView {
 	var details []streamDetailView
 	idx := 0
 	for _, stream := range streams {
@@ -461,7 +465,7 @@ func buildStreamDetails(streams []twopass.ProbeStream, codecType string) []strea
 	return details
 }
 
-func formValuesFromSettings(tp *twopass.TwoPass, settings twopass.EncodeSettings, approx bool) FormValues {
+func formValuesFromSettings(enc *encode.Encoder, settings encode.Settings, approx bool) FormValues {
 	amixMode := "off"
 	if settings.Amix {
 		if settings.AmixNormalize {
@@ -471,9 +475,9 @@ func formValuesFromSettings(tp *twopass.TwoPass, settings twopass.EncodeSettings
 		}
 	}
 
-	start, end, err := tp.ClipTimes(settings)
+	start, end, err := enc.ClipTimes(settings)
 	if err != nil {
-		start, end = 0, tp.Duration
+		start, end = 0, enc.Duration
 	}
 
 	outPath := settings.Output
@@ -487,8 +491,8 @@ func formValuesFromSettings(tp *twopass.TwoPass, settings twopass.EncodeSettings
 	audioStr := ""
 	if settings.AudioBitrate > 0 {
 		audioStr = strconv.FormatFloat(settings.AudioBitrate, 'g', -1, 64)
-	} else if tp.SourceAudioBR > 0 {
-		audioStr = strconv.FormatFloat(tp.SourceAudioBR/1000, 'g', -1, 64)
+	} else if enc.SourceAudioBR > 0 {
+		audioStr = strconv.FormatFloat(enc.SourceAudioBR/1000, 'g', -1, 64)
 	}
 
 	fpsStr := ""
@@ -515,8 +519,8 @@ func formValuesFromSettings(tp *twopass.TwoPass, settings twopass.EncodeSettings
 	}
 }
 
-func formValuesFromRequest(tp *twopass.TwoPass, defaults twopass.EncodeSettings, approx bool, form url.Values) FormValues {
-	v := formValuesFromSettings(tp, defaults, approx)
+func formValuesFromRequest(enc *encode.Encoder, defaults encode.Settings, approx bool, form url.Values) FormValues {
+	v := formValuesFromSettings(enc, defaults, approx)
 	v.StartTime = form.Get("startTime")
 	v.EndTime = form.Get("endTime")
 	v.TargetFilesize = form.Get("target_filesize")
@@ -543,28 +547,28 @@ func formValuesFromRequest(tp *twopass.TwoPass, defaults twopass.EncodeSettings,
 	return v
 }
 
-// ParseEncodeForm validates a submitted Web UI form and builds EncodeSettings.
-func ParseEncodeForm(form url.Values, tp *twopass.TwoPass, codecs []string) (twopass.EncodeSettings, []string) {
+// ParseEncodeForm validates a submitted Web UI form and builds encode.Settings.
+func ParseEncodeForm(form url.Values, enc *encode.Encoder, codecs []string) (encode.Settings, []string) {
 	var errs []string
 
 	start, startOK := parseFiniteFloat(form.Get("startTime"))
 	end, endOK := parseFiniteFloat(form.Get("endTime"))
 	if !startOK || !endOK {
 		errs = append(errs, "The Start and End times must be numbers of seconds.")
-	} else if start < 0 || !(start < end) || end > tp.Duration {
+	} else if start < 0 || !(start < end) || end > enc.Duration {
 		errs = append(errs, fmt.Sprintf(
 			"The Start time must come before the End time, and both must be between 0 and %g seconds.",
-			tp.Duration,
+			enc.Duration,
 		))
 	}
 
 	target, targetOK := parseFiniteFloat(form.Get("target_filesize"))
 	if !targetOK || target <= 0 {
 		errs = append(errs, "The File Size must be a number above 0.")
-	} else if target > tp.InputFilesize {
+	} else if target > enc.InputFilesize {
 		errs = append(errs, fmt.Sprintf(
 			"The File Size (%g MiB) is larger than the input file (%.2f MiB).",
-			target, tp.InputFilesize,
+			target, enc.InputFilesize,
 		))
 	}
 
@@ -614,18 +618,18 @@ func ParseEncodeForm(form url.Values, tp *twopass.TwoPass, codecs []string) (two
 
 	_, includeAudio := form["include_audio"]
 	astreams := parseFormAudioStreams(form["astreams"])
-	if includeAudio && len(tp.AudioStreams) > 1 && len(astreams) == 0 {
+	if includeAudio && len(enc.AudioStreams) > 1 && len(astreams) == 0 {
 		errs = append(errs, "Check at least one of the Audio Streams, or turn off Include Audio.")
 	}
 
 	if len(errs) > 0 {
-		return twopass.EncodeSettings{}, errs
+		return encode.Settings{}, errs
 	}
 
 	amixMode := form.Get("amix_mode")
 	_, verbose := form["verbose"]
 
-	settings := twopass.EncodeSettings{
+	settings := encode.Settings{
 		TargetFilesize:  target,
 		Output:          output,
 		Start:           strconv.FormatFloat(start, 'g', -1, 64),
