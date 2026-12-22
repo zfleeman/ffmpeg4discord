@@ -1,0 +1,79 @@
+version: 2
+
+project_name: ffmpeg4discord
+
+before:
+  hooks:
+    - go test -short ./...
+
+builds:
+  - id: ff4d
+    main: ./cmd/ff4d
+    binary: ff4d
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X github.com/zfleeman/ffmpeg4discord/internal/version.Current={{.Version}}
+
+archives:
+  - id: ff4d
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "ff4d_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: "checksums.txt"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+
+# Package manager targets can be enabled once tap/bucket repositories are created:
+#
+# brews:
+#   - repository:
+#       owner: zfleeman
+#       name: homebrew-tap
+#     homepage: https://github.com/zfleeman/ffmpeg4discord
+#     description: Compress videos to a target file size for Discord with FFmpeg
+#     license: GPL-3.0-or-later
+#     dependencies:
+#       - name: ffmpeg
+#     install: |
+#       bin.install "ff4d"
+#
+# winget:
+#   - publisher: zfleeman
+#     package_identifier: zfleeman.ff4d
+#     license: GPL-3.0-or-later
+#     homepage: https://github.com/zfleeman/ffmpeg4discord
+#     short_description: Compress videos to a target file size for Discord with FFmpeg
+#     dependencies:
+#       - package_identifier: Gyan.FFmpeg
+#
+# scoops:
+#   - repository:
+#       owner: zfleeman
+#       name: scoop-bucket
+#     homepage: https://github.com/zfleeman/ffmpeg4discord
+#     description: Compress videos to a target file size for Discord with FFmpeg
+#     license: GPL-3.0-or-later
+#     depends:
+#       - ffmpeg

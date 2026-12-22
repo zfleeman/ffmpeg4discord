@@ -3,15 +3,14 @@
 /*
 !/.gitignore
 !/.github/
-!/ffmpeg4discord/
-!/tests/
+!/.goreleaser.yaml
+!/cmd/
+!/internal/
+!/go.mod
+!/go.sum
 !/LICENSE
 !/README.md
 !/docs/
-!/pyproject.toml
-!/uv.lock
 
 # Generated files that can show up inside the allowed folders
-__pycache__/
-*.pyc
 .DS_Store
