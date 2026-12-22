@@ -1,0 +1,268 @@
+{
+  "game clip": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "game clip, 2 audio tracks": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      },
+      {
+        "index": 2,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "128000"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "game clip, no audio": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "game clip, HDR10": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 2560,
+        "height": 1440,
+        "r_frame_rate": "60/1",
+        "color_transfer": "smpte2084"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "game clip, HLG": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1",
+        "color_transfer": "arib-std-b67"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "ultrawide": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 3440,
+        "height": 1440,
+        "r_frame_rate": "60/1"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "OBS recording, 3 audio tracks": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "tags": {
+          "title": "Desktop"
+        }
+      },
+      {
+        "index": 2,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "tags": {
+          "title": "Mic"
+        }
+      },
+      {
+        "index": 3,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "tags": {
+          "title": "Discord"
+        }
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "phone video, sideways": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30000/1001",
+        "side_data_list": [
+          {
+            "side_data_type": "Display Matrix",
+            "rotation": -90
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "phone video, sideways, old ffmpeg": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "tags": {
+          "rotate": "90"
+        }
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "phone video, upside down": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "30/1",
+        "side_data_list": [
+          {
+            "side_data_type": "Display Matrix",
+            "rotation": 180
+          }
+        ]
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "120.000000",
+      "size": "750000000"
+    }
+  },
+  "odd length": {
+    "streams": [
+      {
+        "index": 0,
+        "codec_type": "video",
+        "width": 1920,
+        "height": 1080,
+        "r_frame_rate": "60/1"
+      },
+      {
+        "index": 1,
+        "codec_type": "audio",
+        "r_frame_rate": "0/0",
+        "bit_rate": "196897"
+      }
+    ],
+    "format": {
+      "duration": "90.316567",
+      "size": "750000000"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+name: Go
+
+on:
+  pull_request:
+    branches:
+      - "claude/**"
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+
+      # Git on Windows can change line endings, which gofmt reports as unformatted. Checking once on Linux is enough.
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...

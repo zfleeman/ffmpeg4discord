@@ -1,0 +1,186 @@
+{
+  "target larger than the video": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 1000, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "error": "Your target file size is larger than the input file.\nInput file size (in MiB):\t715.26 MiB\nTarget file size (in MiB):\t1000.00 MiB\nNote: File size is calculated in MiB (1 MiB = 1,048,576 bytes). macOS Finder uses MB (1 MB = 1,000,000 bytes), which may differ."
+  },
+  "no bitrate left for video": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 0.2, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "error": "Target file size of 0.20 MiB is too small for a 20-second clip with 96 kbps audio: there is no bitrate left for video. Try a larger target size (File Size, or -s), a shorter clip, a lower audio bitrate (Audio Bitrate, or -a), or no audio (turn off Include Audio, or -an)."
+  },
+  "end before start": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "20", "end": "10", "output": "small.mp4"},
+    "error": "Time Paradox?\n\nSomething is wrong with your clipping times. Use this\ninformation to further diagnose the problem:\n\n- Your video is 00:02:00 long\n- Your clipping times are 00:00:20 to 00:00:10"
+  },
+  "empty clip": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "10", "end": "10", "output": "small.mp4"},
+    "error": "Time Paradox?\n\nSomething is wrong with your clipping times. Use this\ninformation to further diagnose the problem:\n\n- Your video is 00:02:00 long\n- Your clipping times are 00:00:10 to 00:00:10"
+  },
+  "words for a time": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "soon", "end": "00:00:30", "output": "small.mp4"},
+    "error": "Invalid time 'soon'. Use HH:MM:SS, MM:SS, or seconds, e.g. 00:01:30.250 or 90.25."
+  },
+  "too many parts in a time": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "error": "Invalid time '00:00:00:10'. Use HH:MM:SS, MM:SS, or seconds, e.g. 00:01:30.250 or 90.25."
+  },
+  "negative time": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "-5", "end": "00:00:30", "output": "small.mp4"},
+    "error": "Invalid time '-5'. Use HH:MM:SS, MM:SS, or seconds, e.g. 00:01:30.250 or 90.25."
+  },
+  "infinite time": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "inf", "output": "small.mp4"},
+    "error": "Invalid time 'inf'. Use HH:MM:SS, MM:SS, or seconds, e.g. 00:01:30.250 or 90.25."
+  },
+  "percentage over 100": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "101%", "output": "small.mp4"},
+    "error": "Invalid percentage '101%'. It must be between 0% and 100%."
+  },
+  "words for a percentage": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "half%", "output": "small.mp4"},
+    "error": "Invalid percentage 'half%'. Use a number followed by %, e.g. 75%."
+  },
+  "impossible end time in the file name": {
+    "video": "game clip",
+    "file": "000120-000010.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "filename_times": true},
+    "error": "Time Paradox?\n\nSomething is wrong with your clipping times. Use this\ninformation to further diagnose the problem:\n\n- Your video is 00:02:00 long\n- Your clipping times are 00:01:20 to 00:00:10"
+  },
+  "crop too wide": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x0x1921x1080"},
+    "error": "The Crop (-x) 0x0x1921x1080 goes past the edge of the 1920x1080 video. Keep x offset + width at most 1920 and y offset + height at most 1080."
+  },
+  "crop offset too far down": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x2x1920x1080"},
+    "error": "The Crop (-x) 0x2x1920x1080 goes past the edge of the 1920x1080 video. Keep x offset + width at most 1920 and y offset + height at most 1080."
+  },
+  "crop wider than a sideways video": {
+    "video": "phone video, sideways",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x0x1920x1080"},
+    "error": "The Crop (-x) 0x0x1920x1080 goes past the edge of the 1080x1920 video. Keep x offset + width at most 1080 and y offset + height at most 1920."
+  },
+  "crop with three numbers": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x0x1920"},
+    "error": "not enough values to unpack (expected 4, got 3)"
+  },
+  "odd crop": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x0x1281x720"},
+    "error": "x264 needs an even width and height, but the Crop (-x) is 1281x720. Use an even crop width and height, or set an even Resolution (-r)."
+  },
+  "odd resolution": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "resolution": "1281x720"},
+    "error": "x264 needs an even width and height, but the Resolution (-r) is 1281x720. Use even numbers, e.g. 1280x720 or 720."
+  },
+  "odd height": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "codec": "x265", "resolution": "721"},
+    "error": "x265 needs an even width and height, but the Resolution (-r) is 721. Use even numbers, e.g. 1280x720 or 720."
+  },
+  "zero height": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "resolution": "0"},
+    "error": "Invalid Resolution (-r) '0'. Use width x height, a height, or a percentage of the height, e.g. 1280x720, 720, or 50%."
+  },
+  "zero percent": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "resolution": "0%"},
+    "error": "Invalid Resolution (-r) '0%'. Use width x height, a height, or a percentage of the height, e.g. 1280x720, 720, or 50%."
+  },
+  "words for a resolution": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "resolution": "720p"},
+    "error": "Invalid Resolution (-r) '720p'. Use width x height, a height, or a percentage of the height, e.g. 1280x720, 720, or 50%."
+  },
+  "audio track doesn't exist": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "astreams": [1]},
+    "error": "Audio track 1 doesn't exist. This file has 1 audio track, numbered 0."
+  },
+  "audio track in a silent video": {
+    "video": "game clip, no audio",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "astreams": [0]},
+    "error": "Audio track 0 doesn't exist. This file has no audio tracks."
+  }
+}

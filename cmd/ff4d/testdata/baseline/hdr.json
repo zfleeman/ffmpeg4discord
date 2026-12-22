@@ -1,0 +1,110 @@
+{
+  "zscale": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "7.1.1",
+    "configuration": "--enable-gpl --enable-libx264 --enable-libzimg",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4]", "-map", "[s4]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4]", "-map", "[s4]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "scale": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "zscale wins when both work": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264 --enable-libzimg",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4]", "-map", "[s4]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4]", "-map", "[s4]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "HLG": {
+    "video": "game clip, HLG",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "nightly build": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "N-119043-g1234567",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "ffmpeg can't convert it": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "7.1.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "after crop and resolution": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264 --enable-libzimg",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "crop": "0x0x1920x1080", "resolution": "720"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]crop=1920:1080:0:0[s0];[s0]scale=-2:720[s1];[s1]zscale=npl=203:t=linear[s2];[s2]format=pix_fmts=gbrpf32le[s3];[s3]zscale=p=bt709[s4];[s4]tonemap=desat=0:tonemap=mobius[s5];[s5]zscale=m=bt709:r=tv:t=bt709[s6]", "-map", "[s6]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]crop=1920:1080:0:0[s0];[s0]scale=-2:720[s1];[s1]zscale=npl=203:t=linear[s2];[s2]format=pix_fmts=gbrpf32le[s3];[s3]zscale=p=bt709[s4];[s4]tonemap=desat=0:tonemap=mobius[s5];[s5]zscale=m=bt709:r=tv:t=bt709[s6]", "-map", "[s6]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "with mixed audio": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "amix": true},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3]", "-map", "[s3]", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]scale=out_primaries=bt709:out_transfer=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]tonemap=desat=0:tonemap=mobius[s2];[s2]scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709[s3];[0:a:0]amix=inputs=1:normalize=0[s4]", "-map", "[s3]", "-map", "[s4]", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "nvenc": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264 --enable-libzimg",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "codec": "hevc_nvenc"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4]", "-map", "[s4]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "hevc_nvenc", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pix_fmt", "yuv420p", "-preset", "p7", "-tag:v", "hvc1", "small.mp4"]
+    ]
+  },
+  "vaapi": {
+    "video": "game clip, HDR10",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264 --enable-libzimg",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "codec": "h264_vaapi"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-filter_complex", "[0:v]zscale=npl=203:t=linear[s0];[s0]format=pix_fmts=gbrpf32le[s1];[s1]zscale=p=bt709[s2];[s2]tonemap=desat=0:tonemap=mobius[s3];[s3]zscale=m=bt709:r=tv:t=bt709[s4];[s4]format=nv12[s5];[s5]hwupload[s6]", "-map", "[s6]", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "h264_vaapi", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-rc_mode", "VBR", "small.mp4", "-init_hw_device", "vaapi=va", "-filter_hw_device", "va"]
+    ]
+  }
+}
