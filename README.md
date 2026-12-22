@@ -1,64 +1,67 @@
 # ffmpeg4discord (`ff4d`) -- Target File Size Video Compression for Discord with FFmpeg
-[![PyPI version](https://img.shields.io/pypi/v/ffmpeg4discord.svg)](https://pypi.org/project/ffmpeg4discord/)
+[![Latest release](https://img.shields.io/github/v/release/zfleeman/ffmpeg4discord)](https://github.com/zfleeman/ffmpeg4discord/releases/latest)
 
 `ff4d` is a command-line tool that compresses video files to fit under a specified file size, making them easy to share on Discord and other platforms with file size limits. It is especially useful for quickly preparing large video clips (such as NVIDIA ShadowPlay recordings) for upload, without needing a visual editor.
 
-The package provides a convenient interface for FFmpeg, including a 2-pass encoding workflow (via the `TwoPass()` class) and support for advanced video filters like cropping and resolution scaling. This makes it adaptable to a wide range of audio/video processing needs.
+It runs FFmpeg for you, including the 2-pass encoding workflow, and has options for cropping, scaling, trimming, and mixing audio tracks. If you'd rather click than type, it has a [web UI](#web-ui) too.
 
 ## Installation
 
-This package requires Python >= 3.10. For Windows users, ensure that Python is added to your system's PATH. I highly recommend that you use the [python.org](https://python.org) Python installation.
+| System | Command |
+|---|---|
+| Windows | `winget install zfleeman.ff4d` |
+| macOS | `brew install zfleeman/tap/ff4d` |
+| Linux | `brew install zfleeman/tap/ff4d`, or see below |
 
-Install this package with the following command.
+These install FFmpeg along with `ff4d`. Open a new terminal window afterward, and check that it worked with `ff4d --version`.
 
-```
-pip install ffmpeg4discord
-```
+You can also download `ff4d` from the [releases page](https://github.com/zfleeman/ffmpeg4discord/releases/latest). It's a single file, so put it in any folder on your PATH. If you do it this way, you need to [install FFmpeg](https://ffmpeg.org/download.html) yourself. Go users can run `go install github.com/zfleeman/ffmpeg4discord/cmd/ff4d@latest`.
 
-You must first have FFmpeg installed on your system. `ffmpeg` needs to be registered in your PATH. macOS or Linux users can use their favorite package manager to do this, but this process is a little more tricky for Windows users.
+> **NOTE:** `ff4d` relies on the external FFmpeg program, and updates to FFmpeg may cause unexpected errors; please raise an issue if you encounter any problems.
 
-> **NOTE:** This package relies on the external FFmpeg binary, and updates to FFmpeg may cause unexpected errors; please raise an issue if you encounter any problems.
+### Moving from the Python version
 
-### Help for Windows users
+`ff4d` used to be a Python package. It's now a single program that doesn't need Python, and a few things changed:
 
-After installing this package, Windows users can run this command in a terminal to download the necessary `ffmpeg` binaries:
+- **Uninstall the old one first** with `pip uninstall ffmpeg4discord`, or `uv tool uninstall ffmpeg4discord` if you installed it with uv. Both versions are named `ff4d`, so your terminal might keep running the old one. If `ff4d --version` still shows an old version, run `where.exe ff4d` on Windows or `which -a ff4d` on macOS and Linux to find the other copies.
+- **Flags go before the video:** `ff4d -s 10 clip.mp4`, not `ff4d clip.mp4 -s 10`. If you forget, `ff4d` shows you the right order.
+- **Turn off a yes/no flag with `=false`:** `--amix=false`, not `--no-amix`.
+- **The default config file has a new name and location.** See [JSON Configuration](#json-configuration).
 
-```
-install-ffmpeg-windows
-```
-
-This will place `ffmpeg.exe`, `ffprobe.exe`, and `ffplay.exe` into the same location as your Python executable.
+If you use `TwoPass()` in your own Python code, the last Python version is still on [PyPI](https://pypi.org/project/ffmpeg4discord/).
 
 ## Usage
 
 Use `ff4d` in your favorite terminal like this:
 
 ```
-ff4d path-to-file.mp4 [optional-flags]
+ff4d [optional-flags] path-to-file.mp4
 ```
 
-This command tries to compress the whole video file down to the an output file size of 10MB:
+This command tries to compress the whole video file down to an output file size of 10MB:
 
 ```
-ff4d cool_clip.mp4 -s 10
+ff4d -s 10 cool_clip.mp4
 ```
 
 This will trim a 20 second section out of `cool_clip.mp4` starting at 10 seconds in and ending at 30 seconds. The output will be less than 10MB. [More on the optional flags](#optional-flags).
 
 ```
-ff4d cool_clip.mp4 --from 00:00:10 --to 00:00:30 -s 10
+ff4d -s 10 --from 00:00:10 --to 00:00:30 cool_clip.mp4
 ```
 
 I've had a good time using this command with a Batch file on Windows. Refer to the [Sample Batch File](#sample-batch-file) section for more information.
 
 ### Optional Flags
 
-> **Boolean flags** support both `--flag` and `--no-flag` forms (e.g. `--web` / `--no-web`).
+Flags go before the video. Run `ff4d -h` to see this list in your terminal.
+
+> **Yes/no flags** can be turned off with `=false`, e.g. `--amix=false`. That's handy when your [config file](#json-configuration) turns one on.
 
 | Flag | Default | Example | Description |
 |---|---|---|---|
 | `-o`<br>`--output` | current working directory | `-o "C:/Users/zflee/A Folder"`<br>`-o "C:/Users/zflee/Desktop/A Folder/filename.mp4"` | Output directory **or** full output filename. If you provide a directory, `ff4d` will generate a timestamped filename. If you provide a filename, `ff4d` will use it (and will correct the extension if it doesn’t match the selected codec). |
-| `-s`<br>`--target-filesize` | 10 | `-s 50` | Target output file size in MiB. The encoder will iterate until it gets under this size (unless `--approx` is used). |
+| `-s`<br>`--target-filesize` | 20 | `-s 50` | Target output file size in MiB. The encoder will iterate until it gets under this size (unless `--approx` is used). |
 | `-a`<br>`--audio-br` | 96 | `-a 128` | Audio bitrate in kbps. Lowering this allows a slightly higher video bitrate for the same target file size. |
 | `-c`<br>`--codec` | x264 | `-c hevc_nvenc` | Video "codec profile". These aren't 1:1 titles with the FFmpeg codec choices, because modern codecs require more tweaking for encoding performance, so I've setup a profile for `vp9` and `av1` speed. Options are ordered from "most compatible" to "least compatible": `x264`, `h264_nvenc`, `h264_amf`, `h264_vaapi`, `h264_videotoolbox`, `x265`, `hevc_nvenc`, `hevc_amf`, `hevc_videotoolbox`, `vp9`, `av1`, `av1_nvenc`, `av1_amf`, `av1_vaapi`. The AMF codecs are only offered on Windows, VA-API on Linux, and VideoToolbox on macOS. See [Notes on Codec Selection](#notes-on-codec-selection) for more information. |
 | `-r`<br>`--resolution` | off | `-r 1280x720`<br>`-r 720`<br>`-r 50%` | Scale the output video. Give `WIDTHxHEIGHT`, just a height (`720`), or a percentage of the height (`50%`). A height or percentage keeps the aspect ratio and picks the width for you. With `--crop`, both apply to the cropped area. |
@@ -67,17 +70,19 @@ I've had a good time using this command with a Batch file on Windows. Refer to t
 | `--from` | No default | `--from 00:01:00`<br>`--from 75%` | Start time for trimming the input, as a timestamp (`HH:MM:SS` or `MM:SS`), seconds (`90`), or a percentage of the video's length. Timestamps and seconds can include milliseconds, e.g. `00:01:30.250` or `90.25`. Percentages work well in a config file because they adjust to each clip. |
 | `--to` | No default | `--to 00:01:20`<br>`--to 95%` | End time for trimming the input, in the same formats as `--from`. |
 | `--filename-times` | false | `--filename-times` | Parse From/To timestamps from the input filename. See [File Name Formatting](#file-name-formatting). |
-| `--approx` | false | `--approx` | Approximate the target size: do a single 2-pass encode and **do not** loop to get under the target. |
+| `--approx` | false | `--approx` | Approximate the target size: encode once and **do not** loop to get under the target. |
 | `--dry-run` | false | `--dry-run` | Print the FFmpeg commands for the first encode attempt and exit without encoding. Ignored with `--web`. |
-| `-an`<br>`--no-audio` | false | `-an` | Do not include any audio stream in the output. (Overrides `--amix` / `--astreams`.) To explicitly re-enable audio after setting this in a config, use `--no-no-audio`. |
+| `-an`<br>`--no-audio` | false | `-an` | Do not include any audio stream in the output. (Overrides `--amix` / `--astreams`.) To turn audio back on after setting this in a config file, use `--no-audio=false`. |
 | `--amix` | false | `--amix` | Mix all (selected) audio streams into one output track. When off, only the default/first audio track is used. |
 | `--amix-normalize` | false | `--amix-normalize` | When mixing audio, normalize volume levels. Specifying this implies `--amix`. |
 | `--astreams` | all | `--astreams "0,1"` | Comma-separated list of **0-based audio stream positions** to include. When used with `--amix`, those streams will be mixed; otherwise, only the first selected stream is kept. |
 | `-v`<br>`--verbose` | false | `--verbose` | Enable verbose FFmpeg logging (useful for debugging). |
 | `--config` | off | `--config config.json` | Path to a JSON file containing a saved configuration. When a setting is provided by both JSON and CLI flags, the CLI flag wins. See [JSON Configuration](#json-configuration). |
-| `--no-config` | off | `--no-config` | Disable loading any default configuration files. See [JSON Configuration](#json-configuration). |
+| `--no-config` | off | `--no-config` | Ignore the default configuration file. See [JSON Configuration](#json-configuration). |
 | `--web` | false | `--web` | Launch the Web UI for this job. See [Web UI](#web-ui). |
-| `-p`<br>`--port` | random (when `--web`) | `-p 5333` | Run the Web UI on a specific port. If omitted, a random free port between 5000–6000 is chosen. |
+| `-p`<br>`--port` | any free port | `-p 5333` | Run the Web UI on a specific port. |
+| `--version` | | `--version` | Print the version. |
+| `-h`<br>`--help` | | `-h` | Print every flag, with examples. |
 
 ### File Name Formatting
 
@@ -98,14 +103,15 @@ When using both a JSON configuration file and command-line flags, the **command-
 
 If you supply a configuration JSON file, include only the settings that differ from the [default values](#optional-flags). Any omitted values will automatically use their defaults.
 
-By default, ff4d will try to read a default configuration file if it is present. This file is located wherever your platform stores user-specific configuration data.
-Typically, this would be:
-| Windows | Linux | MacOS |
-|---|---|---|
-| `%LOCALAPPDATA%\zfleeman\ffmpeg4discord` | `$XDG_CONFIG_HOME/ffmpeg4discord.json` OR `$XDG_CONFIG_HOME/ff4d/ffmpeg4discord.json` | `~/Library/Application Support/ffmpeg4discord/ffmpeg4discord.json` |
+If you save your settings in this file, `ff4d` uses them every time:
 
-If you are unsure of where these paths would resolve to, `ff4d` logs any searched paths to the console when run.
-This feature can be turned off with the `--no-config` flag.
+| Windows | Linux | macOS |
+|---|---|---|
+| `%AppData%\ff4d\config.json` | `~/.config/ff4d/config.json` | `~/Library/Application Support/ff4d/config.json` |
+
+`ff4d` tells you when it finds one, and `ff4d -h` shows the exact location on your computer. Skip it for one run with `--no-config`.
+
+The settings have the same names as the long flags, with underscores instead of dashes: `--target-filesize` becomes `"target_filesize"`.
 
 #### Example JSON File Configuration
 
@@ -123,23 +129,23 @@ Create a new plain text JSON file (`my-config.json`) structured like this:
 And then you would call `ff4d` like this:
 
 ```bash
-ff4d my-video.mp4 --config my-config.json
+ff4d --config my-config.json my-video.mp4
 ```
 
 ### Seeing the FFmpeg Commands
 
-When an encode finishes, `ff4d` prints what the job looks like as plain FFmpeg commands, and the Web UI shows them in its finished banner. It's a look at the work `ff4d` does for you, and a starting point if you ever want to write your own FFmpeg commands. Two-pass encodes show two commands because FFmpeg runs twice: the first pass writes a log file that the second pass reads. Add `--dry-run` to see the commands without encoding anything.
+When an encode finishes, `ff4d` prints what the job looks like as plain FFmpeg commands, and the Web UI shows them in its finished banner. It's a look at the work `ff4d` does for you, and a starting point if you ever want to write your own FFmpeg commands. Two-pass encodes show two commands because FFmpeg runs twice: the first pass writes a log file that the second pass reads. Add `--dry-run` to see the commands without encoding anything, or save them with `ff4d --dry-run clip.mp4 > commands.txt`.
 
 ## Detailed Example
 
 ```
-ff4d 000050-000145.mp4 \
-    -x 440x0x2560x1440 \
+ff4d -x 440x0x2560x1440 \
     -r 1920x1080 \
     -s 50 \
     -a 48 \
     -o D:/shadowplay/ \
-    --filename-times
+    --filename-times \
+    000050-000145.mp4
 ```
 
 This example takes a 3440x1440 ultrawide recording and turns it into a normal 16:9 1080p video.
@@ -158,10 +164,10 @@ The same math works for any input. For a 5120x1440 "super ultrawide" recording, 
 The web UI can be activated by adding `--web` to your `ff4d` call.
 
 ```
-ff4d cool_clip.mp4 -r 1280x720 -s 20 --web
+ff4d -r 1280x720 -s 20 --web cool_clip.mp4
 ```
 
-That command will spin up a Flask server on your local machine and launch a rendered webpage with the video as the centerpiece. The flags you provide to `ff4d` will fill in the defaults for the form. You can override/replace the values with the web form. The server only accepts connections from your own computer, so you can't open the page from another device.
+That command will spin up a small web server on your local machine and launch a rendered webpage with the video as the centerpiece. The flags you provide to `ff4d` will fill in the defaults for the form. You can override/replace the values with the web form. The server only accepts connections from your own computer, so you can't open the page from another device.
 
 You can drag the video playhead to different portions of the video and click the "Set Start/End Time" buttons to specify the section of the video you want to be clipped out. You can also use the range sliders underneath the buttons if you prefer. A "Preview Selection" button is provided for your convenience, and it does what it sounds like.
 
@@ -169,16 +175,15 @@ When you click Encode, a progress bar shows each pass as it runs. The encode kee
 
 https://github.com/zfleeman/ffmpeg4discord/assets/1808564/ff323bcb-4747-437b-808f-ce48b8c269ce
 
-Note that the Flask server doesn't automatically shut down, so you'll need to manually terminate it by closing the terminal window where it's running.
+Note that the server doesn't automatically shut down. Press Ctrl+C in the terminal window where it's running, or close that window.
 
 ## Sample Batch File
 
-To enable "drag and drop" functionality for this package, Windows users can create a `.bat` file with the following code snippet. Once the file is created, you can drag and drop any `.mp4` file on top of it, and it will run with the flags specified in the "[Optional Flags](#optional-flags)" section. This example is a Batch file that will launch the web UI.
+To enable "drag and drop" functionality, Windows users can create a `.bat` file with the following code snippet. Once the file is created, you can drag and drop any `.mp4` file on top of it, and it will run with the flags specified in the "[Optional Flags](#optional-flags)" section. This example is a Batch file that will launch the web UI.
 
 ```batch
 @echo off
-Set filename=%1
-ff4d %filename% -o "C:/output/folder/" --web
+ff4d -o "C:/output/folder/" --web %1
 PAUSE
 ```
 
@@ -250,11 +255,24 @@ When an output lands over the target, `ff4d` encodes again at a lower bitrate. S
 
 HDR clips (HDR10, HLG, Dolby Vision) are converted to SDR automatically when your ffmpeg supports it (ffmpeg 8.0+ or a build with `zscale`). The conversion runs on the CPU, so HDR encodes take about twice as long, even with a hardware encoder like NVENC.
 
-The `ffmpeg` that `install-ffmpeg-windows` downloads includes `zscale`, and so do most other Windows and Linux builds. If yours has neither, `ff4d` warns you and encodes without converting, and the output may look washed out. Check with `ffmpeg -version`: you need version 8.0 or newer, or `--enable-libzimg` in the configuration line.
+The `ffmpeg` that winget installs includes `zscale`, and so do most other Windows and Linux builds. If yours has neither, `ff4d` warns you and encodes without converting, and the output may look washed out. Check with `ffmpeg -version`: you need version 8.0 or newer, or `--enable-libzimg` in the configuration line.
+
+## Working on `ff4d`
+
+You need [Go](https://go.dev/dl/) and FFmpeg. All of the code is in `cmd/ff4d`.
+
+```
+go run ./cmd/ff4d -s 10 --from 0:05 --to 0:15 clip.mp4    # try a change
+go test ./...                                             # run the tests, including a few short encodes
+go test -short ./...                                      # skip the encodes
+gofmt -l . && go vet ./...                                # what CI checks
+```
+
+The tests compare `ff4d`'s FFmpeg commands with the ones saved in `cmd/ff4d/testdata/baseline`, which came from the last Python version. If you change a command on purpose, update those files too.
 
 ## Thanks!
 
-Yes, this is a simple collection of Python files using FFmpeg tricks that is masquerading as a robust Audio/Video tool. But! I use this nearly every day to quickly share videos with people on various messaging apps that have built-in video players. I don't have to share a link that embeds a video player this way, and I guess that's important to me?
+Yes, this is a simple collection of FFmpeg tricks that is masquerading as a robust Audio/Video tool. But! I use this nearly every day to quickly share videos with people on various messaging apps that have built-in video players. I don't have to share a link that embeds a video player this way, and I guess that's important to me?
 
 I like working on this! Enjoy!
 

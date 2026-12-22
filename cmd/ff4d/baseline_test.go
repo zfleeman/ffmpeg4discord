@@ -10,7 +10,7 @@ import (
 )
 
 // baselineCase is one entry in testdata/baseline: a made-up video, the settings to encode it with, and what the
-// Python version of ff4d did with them. A case has either Commands or an Error, never both.
+// last Python version of ff4d (v0.5.0) did with them. A case has either Commands or an Error, never both.
 type baselineCase struct {
 	Video         string          `json:"video"`         // a key in videos.json
 	File          string          `json:"file"`          // the video's file name
