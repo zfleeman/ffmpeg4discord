@@ -195,21 +195,21 @@ func simplifyFilters(graph string) []string {
 	return filters
 }
 
-func TestCommandForDisplay(t *testing.T) {
+func TestQuoteArgs(t *testing.T) {
 	args := []string{"-i", "my clip.mp4", "-map", "[v]", "-b:v", "4000000"}
 	tests := []struct {
 		goos string
 		args []string
 		want string
 	}{
-		{"linux", args, `ffmpeg -i 'my clip.mp4' -map '[v]' -b:v 4000000`},
-		{"windows", args, `ffmpeg -i "my clip.mp4" -map "[v]" -b:v 4000000`},
-		{"linux", []string{"it's.mp4"}, `ffmpeg 'it'"'"'s.mp4'`},
-		{"windows", []string{`C:\clips\100%.mp4`, `C:\clips\a.mp4`}, `ffmpeg "C:\clips\100%.mp4" C:\clips\a.mp4`},
-		{"linux", []string{""}, `ffmpeg ''`},
+		{"linux", args, `-i 'my clip.mp4' -map '[v]' -b:v 4000000`},
+		{"windows", args, `-i "my clip.mp4" -map "[v]" -b:v 4000000`},
+		{"linux", []string{"it's.mp4"}, `'it'"'"'s.mp4'`},
+		{"windows", []string{`C:\clips\100%.mp4`, `C:\clips\a.mp4`}, `"C:\clips\100%.mp4" C:\clips\a.mp4`},
+		{"linux", []string{""}, `''`},
 	}
 	for _, test := range tests {
-		if got := commandForDisplay(test.args, test.goos); got != test.want {
+		if got := quoteArgs(test.args, test.goos); got != test.want {
 			t.Errorf("%s: got %s, want %s", test.goos, got, test.want)
 		}
 	}

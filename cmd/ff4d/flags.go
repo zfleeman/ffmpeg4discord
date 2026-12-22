@@ -1,0 +1,292 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// options is everything the user can choose on the command line.
+type options struct {
+	Settings
+	Video   string // the file to compress
+	Approx  bool   // keep the first encode, even if it's over the target
+	DryRun  bool
+	Web     bool
+	Port    int // 0 picks a free one
+	Version bool
+	Config  string // the config file that was used, or ""
+}
+
+const helpText = `ff4d compresses a video to fit under a file size.
+
+Usage:
+  ff4d [flags] video
+
+Examples:
+  ff4d -s 10 clip.mp4                          Fit the whole video into 10 MiB
+  ff4d -s 10 --from 0:10 --to 0:30 clip.mp4    Keep 20 seconds of it
+  ff4d -s 10 -c x265 -r 720 clip.mp4           Use HEVC and scale it down to 720p
+  ff4d --web clip.mp4                          Choose the settings in your browser
+
+Size and quality:
+  -s, --target-filesize MIB   Stay under this size (default 20)
+      --approx                Keep the first encode, even if it's a little over
+  -c, --codec NAME            Video codec (default x264). See the list below.
+  -a, --audio-br KBPS         Audio bitrate (default 96)
+
+Trim:
+      --from TIME             Start here: a timestamp, seconds, or a percentage, e.g. 1:30, 90, or 75%%
+      --to TIME               Stop here, in the same formats
+      --filename-times        Read the times from the file name, e.g. 000010-000030.mp4
+
+Picture:
+  -r, --resolution SIZE       Scale to a width and height, a height, or a percentage, e.g. 1280x720, 720, or 50%%
+  -x, --crop AREA             Keep this area: x offset, y offset, width, and height, e.g. 440x0x2560x1440
+  -f, --framerate FPS         Lower the frame rate
+
+Audio:
+  -an, --no-audio             Leave the audio out
+      --amix                  Mix the audio tracks into one. Without this, only the first track is kept.
+      --amix-normalize        Mix the audio tracks and even out their volume
+      --astreams LIST         Use only these audio tracks, counting from 0, e.g. 0,2
+
+Output:
+  -o, --output PATH           A folder or a file name (default: the current folder)
+      --dry-run               Print the ffmpeg commands without running them
+  -v, --verbose               Show ffmpeg's detailed logging
+
+Web page:
+      --web                   Choose the settings in your browser
+  -p, --port NUMBER           Port for the web page (default: any free port)
+
+Other:
+      --config FILE           Read settings from this JSON file. Flags you type win over it.
+      --no-config             Ignore the default config file:
+                              %s
+      --version               Print the version
+  -h, --help                  Print this help
+
+Codecs on this computer, from most to least compatible:
+  %s
+
+More help: https://github.com/zfleeman/ffmpeg4discord
+`
+
+// shortNames are the one-dash versions of the flags people type most.
+var shortNames = map[string]string{
+	"s": "target-filesize", "c": "codec", "a": "audio-br", "r": "resolution", "x": "crop", "f": "framerate",
+	"an": "no-audio", "o": "output", "v": "verbose", "p": "port",
+}
+
+// defaultConfigPath is where ff4d looks for a config file when --config isn't used.
+func defaultConfigPath() string {
+	folder, err := os.UserConfigDir()
+	if err != nil {
+		return "" // no home folder, so there's no config file either
+	}
+	return filepath.Join(folder, "ff4d", "config.json")
+}
+
+func printHelp(w io.Writer) {
+	fmt.Fprintf(w, helpText, defaultConfigPath(), strings.Join(availableCodecs(), ", "))
+}
+
+// parseFlags reads the command line, then fills in anything that wasn't typed from the config file. It returns
+// flag.ErrHelp for -h.
+func parseFlags(args []string, defaultConfig string) (options, error) {
+	var o options
+	var noConfig bool
+	fs := flag.NewFlagSet("ff4d", flag.ContinueOnError)
+	fs.SetOutput(io.Discard) // main prints errors and help
+	fs.Usage = func() {}
+
+	fs.Float64Var(&o.TargetMiB, "target-filesize", 20, "")
+	fs.BoolVar(&o.Approx, "approx", false, "")
+	fs.StringVar(&o.Codec, "codec", "x264", "")
+	fs.Float64Var(&o.AudioKbps, "audio-br", fallbackAudioKbps, "")
+	fs.StringVar(&o.From, "from", "", "")
+	fs.StringVar(&o.To, "to", "", "")
+	fs.BoolVar(&o.FilenameTimes, "filename-times", false, "")
+	fs.StringVar(&o.Resolution, "resolution", "", "")
+	fs.StringVar(&o.Crop, "crop", "", "")
+	fs.IntVar(&o.FrameRate, "framerate", 0, "")
+	fs.BoolVar(&o.NoAudio, "no-audio", false, "")
+	fs.BoolVar(&o.Mix, "amix", false, "")
+	fs.BoolVar(&o.MixNormalize, "amix-normalize", false, "")
+	fs.Func("astreams", "", func(text string) (err error) {
+		o.Tracks, err = parseTracks(text)
+		return err
+	})
+	fs.StringVar(&o.Output, "output", "", "")
+	fs.BoolVar(&o.DryRun, "dry-run", false, "")
+	fs.BoolVar(&o.Verbose, "verbose", false, "")
+	fs.BoolVar(&o.Web, "web", false, "")
+	fs.IntVar(&o.Port, "port", 0, "")
+	fs.StringVar(&o.Config, "config", "", "")
+	fs.BoolVar(&noConfig, "no-config", false, "")
+	fs.BoolVar(&o.Version, "version", false, "")
+	for short, long := range shortNames {
+		fs.Var(fs.Lookup(long).Value, short, "") // both names share one value
+	}
+
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	if o.Version {
+		return o, nil
+	}
+	if err := checkFileArgs(fs.Args(), args); err != nil {
+		return options{}, err
+	}
+	o.Video = fs.Arg(0)
+
+	if o.Config == "" && !noConfig {
+		if _, err := os.Stat(defaultConfig); err == nil {
+			o.Config = defaultConfig
+		}
+	}
+	if o.Config != "" {
+		if err := applyConfig(fs, o.Config); err != nil {
+			return options{}, err
+		}
+	}
+
+	if !slices.Contains(availableCodecs(), o.Codec) {
+		return options{}, fmt.Errorf("codec (-c) %q isn't available on this computer: use one of %s",
+			o.Codec, strings.Join(availableCodecs(), ", "))
+	}
+	if o.MixNormalize {
+		o.Mix = true
+	}
+	return o, nil
+}
+
+// checkFileArgs makes sure what's left after the flags is exactly one file. Go stops reading flags at the first
+// argument that isn't one, so a flag typed after the file would otherwise do nothing.
+func checkFileArgs(rest, all []string) error {
+	switch {
+	case len(rest) == 0:
+		return errors.New("which video? Add its file name at the end, e.g. ff4d -s 10 clip.mp4")
+	case len(rest) == 1:
+		return nil
+	case strings.HasPrefix(rest[1], "-"):
+		flags := slices.Concat(all[:len(all)-len(rest)], rest[1:])
+		return fmt.Errorf("flags go before the video. Try:\n  ff4d %s", joinForDisplay(append(flags, rest[0])))
+	default:
+		return fmt.Errorf("ff4d takes one video, but got %d: %s\nIf the file name has spaces, put quotes around it",
+			len(rest), strings.Join(rest, ", "))
+	}
+}
+
+// parseTracks reads a list of audio tracks, e.g. "0,2". It drops repeats and keeps the order.
+func parseTracks(text string) ([]int, error) {
+	var tracks []int
+	if strings.TrimSpace(text) == "" {
+		return nil, nil // every track
+	}
+	for _, part := range strings.Split(text, ",") {
+		track, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || track < 0 {
+			return nil, errors.New("use audio track numbers starting at 0, separated by commas, e.g. 0,2")
+		}
+		if !slices.Contains(tracks, track) {
+			tracks = append(tracks, track)
+		}
+	}
+	return tracks, nil
+}
+
+// notInConfig are the flags that only make sense on the command line.
+var notInConfig = []string{"config", "no-config", "version"}
+
+// applyConfig sets every flag in a JSON config file, except the ones the user typed. The settings have the same names
+// as the long flags, with underscores: {"target_filesize": 10, "codec": "vp9"}.
+func applyConfig(fs *flag.FlagSet, path string) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("couldn't open the config file: %w", err)
+	}
+	defer file.Close()
+
+	var config map[string]any
+	decoder := json.NewDecoder(file)
+	decoder.UseNumber() // keeps numbers as they were typed, so 10 doesn't turn into 10.0
+	if err := decoder.Decode(&config); err != nil {
+		return fmt.Errorf("%s isn't valid JSON: %w", path, err)
+	}
+
+	typed := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { // Visit only covers flags that were set
+		typed[f.Name] = true
+		typed[shortNames[f.Name]] = true
+	})
+
+	for key, value := range config {
+		name := strings.ReplaceAll(key, "_", "-")
+		if fs.Lookup(name) == nil || shortNames[name] != "" || slices.Contains(notInConfig, name) {
+			return fmt.Errorf("%s has an unknown setting %q%s", path, key, suggestSetting(fs, key))
+		}
+		if value == nil || typed[name] { // null means "use the default"
+			continue
+		}
+		text := fmt.Sprint(value)
+		if list, ok := value.([]any); ok { // "astreams": [0, 2]
+			text = strings.Trim(strings.ReplaceAll(text, " ", ","), "[]")
+			if len(list) == 0 {
+				continue
+			}
+		}
+		if err := fs.Set(name, text); err != nil {
+			return fmt.Errorf("%s: %s can't be %q: %w", path, key, text, err)
+		}
+	}
+	return nil
+}
+
+// suggestSetting returns ", did you mean ...?" when a config setting looks like a misspelled one.
+func suggestSetting(fs *flag.FlagSet, key string) string {
+	best, bestDistance := "", len(key)/3+1 // allow about one typo for every three letters
+	fs.VisitAll(func(f *flag.Flag) {
+		name := strings.ReplaceAll(f.Name, "-", "_")
+		if shortNames[f.Name] != "" || slices.Contains(notInConfig, f.Name) {
+			return
+		}
+		if distance := editDistance(key, name); distance <= bestDistance {
+			best, bestDistance = name, distance-1 // the next one has to be closer
+		}
+	})
+	if best == "" {
+		return ""
+	}
+	return fmt.Sprintf(", did you mean %q?", best)
+}
+
+// editDistance counts the letters to add, remove, or replace to turn a into b (the Levenshtein distance).
+func editDistance(a, b string) int {
+	// row[j] is the distance between the part of a we've read and the first j letters of b
+	row := make([]int, len(b)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := range len(a) {
+		diagonal := row[0]
+		row[0] = i + 1
+		for j := range len(b) {
+			replace := diagonal
+			if a[i] != b[j] {
+				replace++
+			}
+			diagonal = row[j+1]
+			row[j+1] = min(replace, row[j]+1, row[j+1]+1)
+		}
+	}
+	return row[len(b)]
+}
