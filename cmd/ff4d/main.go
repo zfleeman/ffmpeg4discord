@@ -2,21 +2,34 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"runtime"
+	"strings"
+	"syscall"
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, colored(red, "Error:"), err)
+	// Ctrl+C, or closing the window on Windows, cancels ctx. That stops ffmpeg and lets ff4d clean up before it exits.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	err := run(ctx, os.Args[1:])
+	switch {
+	case errors.Is(err, context.Canceled):
+		status("\nStopped.")
+		os.Exit(130) // what shells use for Ctrl+C
+	case err != nil:
+		status("%s %v", colored(red, "Error:"), err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string) error {
+func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		printHelp(os.Stdout)
 		return nil
@@ -61,18 +74,34 @@ func run(args []string) error {
 	if o.DryRun {
 		return printCommands(p)
 	}
-	return errors.New("only --dry-run works so far")
+
+	done, err := encode(ctx, p, o.Approx, nil)
+	if err != nil {
+		return err
+	}
+	status("\n%s\n\n%s\n", commandsTitle(len(done.commands)), strings.Join(done.commands, "\n\n"))
+	status("Saved a %.2f MiB video to:", done.sizeMiB)
+	fmt.Println(done.path)
+	return nil
+}
+
+// commandsTitle introduces the ffmpeg commands that an encode ran.
+func commandsTitle(count int) string {
+	if count == 1 {
+		return "Here's what this encode looks like as a plain ffmpeg command:"
+	}
+	return "Here's what this encode looks like as plain ffmpeg commands (two-pass encoding runs ffmpeg twice):"
 }
 
 // printCommands shows what the encode looks like as plain ffmpeg commands. Only the commands go to stdout, so
 // `ff4d --dry-run clip.mp4 > commands.sh` saves just those.
 func printCommands(p *plan) error {
-	passes, err := p.passes(p.settings.TargetMiB, "")
+	commands, err := p.displayCommands(p.settings.TargetMiB)
 	if err != nil {
 		return err
 	}
-	for _, pass := range passes {
-		fmt.Println("ffmpeg " + joinForDisplay(pass.args))
+	for _, command := range commands {
+		fmt.Println(command)
 	}
 	return nil
 }

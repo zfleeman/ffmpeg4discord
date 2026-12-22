@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -258,12 +257,15 @@ func TestStatsFolder(t *testing.T) {
 			t.Errorf("%s: %q isn't in %s", codecName, want, got)
 		}
 	}
-	if runtime.GOOS == "windows" {
-		p := &plan{codec: codecs[slices.IndexFunc(codecs, func(c codec) bool { return c.name == "x265" })]}
-		want := `pass=1:stats=C\:/Temp/ff4d/x265_2pass.log`
-		if got := p.statsArgs(1, `C:\Temp\ff4d`)[1]; got != want {
-			t.Errorf("got %s, want %s", got, want)
-		}
+
+	// A Windows path has a colon after the drive letter, and any path can have a quote. ffmpeg needs a \ before both.
+	x265, err := findCodec("x265")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &plan{codec: x265}
+	if got, want := p.statsArgs(1, "C:/it's")[1], `pass=1:stats=C\:/it\'s/x265_2pass.log`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 

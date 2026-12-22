@@ -144,6 +144,11 @@ func newPlan(v *Video, s Settings) (*plan, error) {
 	if err := p.chooseOutput(); err != nil {
 		return nil, err
 	}
+	if original, err := os.Stat(v.Path); err == nil {
+		if output, err := os.Stat(p.output); err == nil && os.SameFile(original, output) {
+			return nil, errors.New("the output (-o) is the video itself: pick another name, so the original isn't lost")
+		}
+	}
 	if _, err := p.videoBitrate(s.TargetMiB); err != nil {
 		return nil, err
 	}
