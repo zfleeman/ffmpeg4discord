@@ -11,22 +11,22 @@ import (
 	"time"
 )
 
-// Settings is what the user asked for. The command line builds one from its flags, and the web UI from its form.
-type Settings struct {
-	TargetMiB     float64
-	Output        string  // the output file, or a folder to save a generated file name in
-	From, To      string  // a timestamp, seconds, or a percentage, e.g. "00:00:10.5", "90", or "75%". Both can be empty.
-	FilenameTimes bool    // read the times from the file name instead, e.g. "000010-000030.mp4"
-	AudioKbps     float64 // 0 means the video's own audio bitrate
-	Codec         string  // a name from the codecs list
-	Crop          string  // x offset, y offset, width, and height, e.g. "255x0x1410x1080"
-	Resolution    string  // width and height, a height, or a percentage of the height, e.g. "1280x720", "720", or "50%"
-	FrameRate     int     // 0 keeps the video's own frame rate
-	NoAudio       bool
-	Mix           bool  // mix the audio tracks into one
-	MixNormalize  bool  // even out the volume while mixing
-	Tracks        []int // the audio tracks to use, counting from 0. Empty means all of them.
-	Verbose       bool  // show ffmpeg's detailed logging
+// settings is what the user asked for. The command line builds one from its flags, and the web UI from its form.
+type settings struct {
+	targetMiB     float64
+	output        string  // the output file, or a folder to save a generated file name in
+	from, to      string  // a timestamp, seconds, or a percentage, e.g. "00:00:10.5", "90", or "75%". Both can be empty.
+	filenameTimes bool    // read the times from the file name instead, e.g. "000010-000030.mp4"
+	audioKbps     float64 // 0 means the video's own audio bitrate
+	codec         string  // a name from the codecs list
+	crop          string  // x offset, y offset, width, and height, e.g. "255x0x1410x1080"
+	resolution    string  // width and height, a height, or a percentage of the height, e.g. "1280x720", "720", or "50%"
+	frameRate     int     // 0 keeps the video's own frame rate
+	noAudio       bool
+	mix           bool  // mix the audio tracks into one
+	mixNormalize  bool  // even out the volume while mixing
+	tracks        []int // the audio tracks to use, counting from 0. Empty means all of them.
+	verbose       bool  // show ffmpeg's detailed logging
 }
 
 // clip is the part of the video to keep.
@@ -40,11 +40,11 @@ func (c clip) length() time.Duration { return c.end - c.start }
 var fileNameTimes = regexp.MustCompile(`^(\d\d)(\d\d)(\d\d)(?:.(\d\d)(\d\d)(\d\d))?`)
 
 // clip works out where the clip starts and ends. Without any times, it's the whole video.
-func (s Settings) clip(v *Video) (clip, error) {
-	from, to := s.From, s.To
-	if s.FilenameTimes {
+func (s settings) clip(v *video) (clip, error) {
+	from, to := s.from, s.to
+	if s.filenameTimes {
 		from, to = "", ""
-		if m := fileNameTimes.FindStringSubmatch(filepath.Base(v.Path)); m != nil {
+		if m := fileNameTimes.FindStringSubmatch(filepath.Base(v.path)); m != nil {
 			from = strings.Join(m[1:4], ":")
 			if m[4] != "" {
 				to = strings.Join(m[4:7], ":")
@@ -52,26 +52,26 @@ func (s Settings) clip(v *Video) (clip, error) {
 		}
 	}
 
-	c := clip{start: 0, end: v.Duration}
+	c := clip{start: 0, end: v.duration}
 	var err error
 	if from != "" {
-		if c.start, err = parseTime(from, v.Duration); err != nil {
+		if c.start, err = parseTime(from, v.duration); err != nil {
 			return clip{}, err
 		}
 	}
 	if to != "" {
-		if c.end, err = parseTime(to, v.Duration); err != nil {
+		if c.end, err = parseTime(to, v.duration); err != nil {
 			return clip{}, err
 		}
 	}
 	// The bitrate comes from the clip's length, so an end time past the video's end would make the output too small
-	c.end = min(c.end, v.Duration)
+	c.end = min(c.end, v.duration)
 	if c.end <= c.start {
 		return clip{}, fmt.Errorf("Time Paradox?\n\n"+
 			"Something is wrong with your clipping times. Use this information to further diagnose the problem:\n\n"+
 			"- Your video is %s long\n"+
 			"- Your clipping times are %s to %s",
-			timestamp(v.Duration), timestamp(c.start), timestamp(c.end))
+			timestamp(v.duration), timestamp(c.start), timestamp(c.end))
 	}
 	return c, nil
 }

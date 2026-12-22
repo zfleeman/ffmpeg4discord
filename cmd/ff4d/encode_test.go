@@ -140,8 +140,8 @@ func checkCleanup(t *testing.T) {
 // encodePlan plans a 20-second encode of the baseline's game clip, saved in a temporary folder.
 func encodePlan(t *testing.T, codecName string) *plan {
 	t.Helper()
-	p, err := newPlan(gameClip(t), Settings{
-		TargetMiB: 10, AudioKbps: 96, Codec: codecName, From: "10", To: "30", Output: filepath.Join(t.TempDir(), "small.mp4"),
+	p, err := newPlan(gameClip(t), settings{
+		targetMiB: 10, audioKbps: 96, codec: codecName, from: "10", to: "30", output: filepath.Join(t.TempDir(), "small.mp4"),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestEncodeRetriesUntilItFits(t *testing.T) {
 
 	var seen []string
 	done, err := encode(t.Context(), p, false, func(now progress) {
-		seen = append(seen, fmt.Sprintf("%d %s %v", now.attempt, now.pass, now.done))
+		seen = append(seen, fmt.Sprintf("%d %s %v %.2f", now.attempt, now.pass, now.done, now.lastSizeMiB))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,9 +200,38 @@ func TestEncodeRetriesUntilItFits(t *testing.T) {
 		}
 	}
 
-	want := "1 first 0s,1 first 1.5s,1 second 0s,1 second 1.5s,2 second 0s,2 second 1.5s,3 second 0s,3 second 1.5s"
+	want := "1 first 0s 0.00,1 first 1.5s 0.00,1 second 0s 0.00,1 second 1.5s 0.00," +
+		"2 second 0s 12.50,2 second 1.5s 12.50,3 second 0s 10.01,3 second 1.5s 10.01"
 	if got := strings.Join(seen, ","); got != want {
 		t.Errorf("got progress %s, want %s", got, want)
+	}
+}
+
+func TestPrintProgress(t *testing.T) {
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr := os.Stderr
+	os.Stderr = file
+	t.Cleanup(func() {
+		os.Stderr = stderr
+		file.Close()
+	})
+
+	printProgress(progress{attempt: 1, pass: "second"}, 10)
+	printProgress(progress{attempt: 1, pass: "second", done: time.Second}, 10) // only the start of a pass gets a line
+	printProgress(progress{attempt: 2, pass: "second", lastSizeMiB: 12.5}, 10)
+
+	got, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Second pass: writing the video\n" +
+		"Too big: The output is 12.50 MiB, which is over the target of 10 MiB. Trying again at a lower bitrate.\n" +
+		"Second pass: writing the video\n"
+	if string(got) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 
@@ -315,9 +344,9 @@ func TestOutputCannotBeTheVideoItself(t *testing.T) {
 	if err := os.WriteFile(path, []byte("the original"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	video := gameClip(t)
-	video.Path = path
-	if _, err := newPlan(video, Settings{TargetMiB: 10, Codec: "x264", Output: path}); err == nil {
+	v := gameClip(t)
+	v.path = path
+	if _, err := newPlan(v, settings{targetMiB: 10, codec: "x264", output: path}); err == nil {
 		t.Error("ff4d would overwrite the original video")
 	}
 }
@@ -347,13 +376,13 @@ func TestRealEncode(t *testing.T) {
 	for _, codecName := range []string{"x264", "x265", "vp9"} {
 		t.Run(codecName, func(t *testing.T) {
 			t.Parallel()
-			video, err := readVideo(source)
+			v, err := readVideo(source)
 			if err != nil {
 				t.Fatal(err)
 			}
-			p, err := newPlan(video, Settings{
-				TargetMiB: 0.2, AudioKbps: 48, Codec: codecName, From: "0.5", To: "2.5", Mix: true,
-				Crop: "0x0x480x360", Resolution: "50%", FrameRate: 15, Output: filepath.Join(t.TempDir(), "it's small"),
+			p, err := newPlan(v, settings{
+				targetMiB: 0.2, audioKbps: 48, codec: codecName, from: "0.5", to: "2.5", mix: true,
+				crop: "0x0x480x360", resolution: "50%", frameRate: 15, output: filepath.Join(t.TempDir(), "it's small"),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -366,15 +395,15 @@ func TestRealEncode(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if small.SizeMiB >= 0.2 {
-				t.Errorf("got %.3f MiB, want less than 0.2", small.SizeMiB)
+			if small.sizeMiB >= 0.2 {
+				t.Errorf("got %.3f MiB, want less than 0.2", small.sizeMiB)
 			}
-			if small.Width != 240 || small.Height != 180 || small.FPS != 15 || len(small.Audio) != 1 {
+			if small.width != 240 || small.height != 180 || small.fps != 15 || len(small.audio) != 1 {
 				t.Errorf("got %dx%d at %d fps with %d audio tracks, want 240x180 at 15 with 1",
-					small.Width, small.Height, small.FPS, len(small.Audio))
+					small.width, small.height, small.fps, len(small.audio))
 			}
-			if off := (small.Duration - 2*time.Second).Abs(); off > 150*time.Millisecond {
-				t.Errorf("got a length of %v, want 2s", small.Duration)
+			if off := (small.duration - 2*time.Second).Abs(); off > 150*time.Millisecond {
+				t.Errorf("got a length of %v, want 2s", small.duration)
 			}
 		})
 	}
