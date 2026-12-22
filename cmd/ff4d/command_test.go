@@ -34,20 +34,20 @@ type baselineSettings struct {
 // planFor builds the Go version's plan for a baseline case.
 func planFor(t *testing.T, videos map[string]json.RawMessage, c baselineCase) (*plan, error) {
 	t.Helper()
-	video, err := parseProbe(c.File, videos[c.Video])
+	v, err := parseProbe(c.File, videos[c.Video])
 	if err != nil {
 		t.Fatal(err)
 	}
-	video.FFmpeg = FFmpegBuild{Version: c.FFmpeg, Configuration: c.Configuration}
+	v.ffmpeg = ffmpegBuild{version: c.FFmpeg, configuration: c.Configuration}
 
 	old := baselineSettings{Codec: "x264"}
 	if err := json.Unmarshal(c.Settings, &old); err != nil {
 		t.Fatal(err)
 	}
-	return newPlan(video, Settings{
-		TargetMiB: old.TargetFilesize, Output: old.Output, From: old.Start, To: old.End, FilenameTimes: old.FilenameTimes,
-		AudioKbps: old.AudioBr, Codec: old.Codec, Crop: old.Crop, Resolution: old.Resolution, FrameRate: old.Framerate,
-		NoAudio: old.NoAudio, Mix: old.Amix, MixNormalize: old.AmixNormalize, Tracks: old.Astreams,
+	return newPlan(v, settings{
+		targetMiB: old.TargetFilesize, output: old.Output, from: old.Start, to: old.End, filenameTimes: old.FilenameTimes,
+		audioKbps: old.AudioBr, codec: old.Codec, crop: old.Crop, resolution: old.Resolution, frameRate: old.Framerate,
+		noAudio: old.NoAudio, mix: old.Amix, mixNormalize: old.AmixNormalize, tracks: old.Astreams,
 	})
 }
 
@@ -63,7 +63,7 @@ func TestCommandsMatchBaseline(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			passes, err := p.passes(p.settings.TargetMiB, "")
+			passes, err := p.passes(p.settings.targetMiB, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -216,20 +216,20 @@ func TestQuoteArgs(t *testing.T) {
 }
 
 // gameClip is the baseline's "game clip" video: 2 minutes of 1080p60 with one audio track.
-func gameClip(t *testing.T) *Video {
+func gameClip(t *testing.T) *video {
 	t.Helper()
 	videos, _ := loadBaseline(t)
-	video, err := parseProbe("My Clip.mp4", videos["game clip"])
+	v, err := parseProbe("My Clip.mp4", videos["game clip"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	video.FFmpeg.Version = "9.0.1"
-	return video
+	v.ffmpeg.version = "9.0.1"
+	return v
 }
 
 func TestOutputFolderGetsAGeneratedName(t *testing.T) {
 	folder := t.TempDir()
-	p, err := newPlan(gameClip(t), Settings{TargetMiB: 10, Codec: "vp9", Output: folder})
+	p, err := newPlan(gameClip(t), settings{targetMiB: 10, codec: "vp9", output: folder})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestStatsFolder(t *testing.T) {
 		"x264": "-pass 2 -passlogfile " + filepath.Join("stats", "ffmpeg2pass"),
 		"x265": "-x265-params pass=2:stats=stats/x265_2pass.log",
 	} {
-		p, err := newPlan(gameClip(t), Settings{TargetMiB: 10, Codec: codecName, Output: "small.mp4"})
+		p, err := newPlan(gameClip(t), settings{targetMiB: 10, codec: codecName, output: "small.mp4"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,27 +269,27 @@ func TestStatsFolder(t *testing.T) {
 
 func TestWarnings(t *testing.T) {
 	hdr := gameClip(t)
-	hdr.HDR = true
-	hdr.FFmpeg.Version = "7.1"
+	hdr.hdr = true
+	hdr.ffmpeg.version = "7.1"
 	tests := []struct {
 		name     string
-		video    *Video
-		settings Settings
+		video    *video
+		settings settings
 		want     string // part of the warning, or "" for none
 	}{
-		{"nothing wrong", gameClip(t), Settings{Resolution: "1280x720", FrameRate: 60}, ""},
-		{"higher frame rate", gameClip(t), Settings{FrameRate: 120}, "higher than the video's (60)"},
-		{"stretched", gameClip(t), Settings{Resolution: "1000x1000"}, "look stretched"},
-		{"HDR", hdr, Settings{}, "washed out"},
-		{"file name without a time", gameClip(t), Settings{FilenameTimes: true}, "whole video"},
-		{"wrong extension", gameClip(t), Settings{Output: "small.mkv"}, "saving to small.mp4"},
+		{"nothing wrong", gameClip(t), settings{resolution: "1280x720", frameRate: 60}, ""},
+		{"higher frame rate", gameClip(t), settings{frameRate: 120}, "higher than the video's (60)"},
+		{"stretched", gameClip(t), settings{resolution: "1000x1000"}, "look stretched"},
+		{"HDR", hdr, settings{}, "washed out"},
+		{"file name without a time", gameClip(t), settings{filenameTimes: true}, "whole video"},
+		{"wrong extension", gameClip(t), settings{output: "small.mkv"}, "saving to small.mp4"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			test.settings.TargetMiB = 10
-			test.settings.Codec = "x264"
-			if test.settings.Output == "" {
-				test.settings.Output = "small.mp4"
+			test.settings.targetMiB = 10
+			test.settings.codec = "x264"
+			if test.settings.output == "" {
+				test.settings.output = "small.mp4"
 			}
 			p, err := newPlan(test.video, test.settings)
 			if err != nil {

@@ -26,7 +26,7 @@ func TestFlagDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{Settings: Settings{TargetMiB: 20, AudioKbps: 96, Codec: "x264"}, Video: "clip.mp4"}
+	want := options{settings: settings{targetMiB: 20, audioKbps: 96, codec: "x264"}, video: "clip.mp4"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
@@ -34,12 +34,12 @@ func TestFlagDefaults(t *testing.T) {
 
 func TestEveryFlag(t *testing.T) {
 	want := options{
-		Settings: Settings{
-			TargetMiB: 9.5, Output: "out", From: "1", To: "50%", FilenameTimes: true, AudioKbps: 64, Codec: "vp9",
-			Crop: "0x0x100x100", Resolution: "720", FrameRate: 30, NoAudio: true, Mix: true, MixNormalize: true,
-			Tracks: []int{2, 0}, Verbose: true,
+		settings: settings{
+			targetMiB: 9.5, output: "out", from: "1", to: "50%", filenameTimes: true, audioKbps: 64, codec: "vp9",
+			crop: "0x0x100x100", resolution: "720", frameRate: 30, noAudio: true, mix: true, mixNormalize: true,
+			tracks: []int{2, 0}, verbose: true,
 		},
-		Video: "my clip.mp4", Approx: true, DryRun: true, Web: true, Port: 5333,
+		video: "my clip.mp4", approx: true, dryRun: true, web: true, port: 5333,
 	}
 	for name, flags := range map[string]string{
 		"short": "-s 9.5 -o out --from 1 --to 50% --filename-times -a 64 -c vp9 -x 0x0x100x100 -r 720 -f 30 -an " +
@@ -112,9 +112,9 @@ func TestConfigFile(t *testing.T) {
 		"audio_br": 64.5, "framerate": null, "output": "my clips"
 	}`)
 	want := options{
-		Settings: Settings{TargetMiB: 10, Codec: "vp9", Resolution: "720", To: "95%", Tracks: []int{0, 2}, Mix: true,
-			AudioKbps: 64.5, Output: "my clips"},
-		Video: "clip.mp4", Config: path,
+		settings: settings{targetMiB: 10, codec: "vp9", resolution: "720", to: "95%", tracks: []int{0, 2}, mix: true,
+			audioKbps: 64.5, output: "my clips"},
+		video: "clip.mp4", config: path,
 	}
 
 	for name, args := range map[string][]string{
@@ -138,11 +138,11 @@ func TestConfigFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.TargetMiB != 20 || got.Codec != "x264" || got.Mix || !reflect.DeepEqual(got.Tracks, []int{1}) {
+		if got.targetMiB != 20 || got.codec != "x264" || got.mix || !reflect.DeepEqual(got.tracks, []int{1}) {
 			t.Errorf("the config file replaced a typed flag: %+v", got)
 		}
-		if got.Resolution != "720" {
-			t.Errorf("got resolution %q, want the config file's 720", got.Resolution)
+		if got.resolution != "720" {
+			t.Errorf("got resolution %q, want the config file's 720", got.resolution)
 		}
 	})
 
@@ -151,7 +151,7 @@ func TestConfigFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Config != "" || got.TargetMiB != 20 {
+		if got.config != "" || got.targetMiB != 20 {
 			t.Errorf("the config file was used: %+v", got)
 		}
 	})
