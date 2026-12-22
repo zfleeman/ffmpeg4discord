@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -67,6 +68,11 @@ type probeOutput struct {
 
 // readVideo runs ffprobe on a file and picks out what ff4d needs.
 func readVideo(path string) (*video, error) {
+	// With a full path, ffmpeg can't mistake a name like "clip 12:30.mp4" for a network address
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
 	data, err := runFFprobe(path)
 	if err != nil {
 		return nil, err

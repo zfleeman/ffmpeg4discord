@@ -507,18 +507,22 @@ var (
 	safeOnWindows = regexp.MustCompile(`^[A-Za-z0-9_+=:./\\-]+$`)
 )
 
-// commandForDisplay turns a pass into a command the user can paste into their terminal.
-func commandForDisplay(args []string, goos string) string {
-	command := "ffmpeg"
-	for _, arg := range args {
-		if goos == "windows" {
-			if !safeOnWindows.MatchString(arg) {
-				arg = `"` + strings.ReplaceAll(arg, `"`, `\"`) + `"` // double quotes work in both cmd and PowerShell
-			}
-		} else if !safeInShell.MatchString(arg) {
-			arg = "'" + strings.ReplaceAll(arg, "'", `'"'"'`) + "'"
+// joinForDisplay turns arguments into text the user can paste into their terminal.
+func joinForDisplay(args []string) string {
+	return quoteArgs(args, runtime.GOOS)
+}
+
+func quoteArgs(args []string, goos string) string {
+	words := make([]string, len(args))
+	for i, arg := range args {
+		switch {
+		case goos == "windows" && !safeOnWindows.MatchString(arg):
+			words[i] = `"` + strings.ReplaceAll(arg, `"`, `\"`) + `"` // double quotes work in both cmd and PowerShell
+		case goos != "windows" && !safeInShell.MatchString(arg):
+			words[i] = "'" + strings.ReplaceAll(arg, "'", `'"'"'`) + "'"
+		default:
+			words[i] = arg
 		}
-		command += " " + arg
 	}
-	return command
+	return strings.Join(words, " ")
 }
