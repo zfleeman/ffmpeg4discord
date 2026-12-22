@@ -17,6 +17,7 @@ import (
 // codec is one of the choices for --codec, with the ffmpeg options that make it work well for small clips.
 type codec struct {
 	name      string   // what the user types
+	label     string   // what the web page calls it
 	encoder   string   // ffmpeg's name for it
 	gpu       gpuAPI   // how it reaches the GPU, or noGPU
 	os        string   // the only system it's offered on, or "" for all of them
@@ -24,8 +25,9 @@ type codec struct {
 	extension string   // the output file's extension
 	options   []string // extra options for the pass that writes the video
 
-	evenSize   bool // can't encode an odd width or height
-	x265Params bool // takes its two-pass settings in -x265-params
+	evenSize       bool // can't encode an odd width or height
+	x265Params     bool // takes its two-pass settings in -x265-params
+	quietFirstPass bool // the first pass doesn't write any video, so ffmpeg never has a time to report
 }
 
 // gpuAPI is the way an encoder reaches the GPU. Each graphics card company has its own.
@@ -57,73 +59,76 @@ var (
 // stream's copy, so every frame decodes wrong.
 var codecs = []codec{
 	{
-		name: "x264", encoder: "libx264",
+		name: "x264", label: "x264", encoder: "libx264",
 		audio: "aac", extension: ".mp4", evenSize: true,
 	},
 	{
-		name: "h264_nvenc", encoder: "h264_nvenc", gpu: nvenc,
+		name: "h264_nvenc", label: "H264 NVENC", encoder: "h264_nvenc", gpu: nvenc,
 		audio: "aac", extension: ".mp4",
 	},
 	{
-		name: "h264_amf", encoder: "h264_amf", gpu: amf, os: "windows",
+		name: "h264_amf", label: "H264 AMF, AMD", encoder: "h264_amf", gpu: amf, os: "windows",
 		audio: "aac", extension: ".mp4",
 		options: []string{"-quality", "quality"},
 	},
 	{
-		name: "h264_vaapi", encoder: "h264_vaapi", gpu: vaapi, os: "linux",
+		name: "h264_vaapi", label: "H264 VA-API, AMD/Intel", encoder: "h264_vaapi", gpu: vaapi, os: "linux",
 		audio: "aac", extension: ".mp4",
 		options: []string{"-rc_mode", "VBR"},
 	},
 	{
-		name: "h264_videotoolbox", encoder: "h264_videotoolbox", gpu: videoToolbox, os: "darwin",
+		name: "h264_videotoolbox", label: "H264 VideoToolbox, macOS", encoder: "h264_videotoolbox", gpu: videoToolbox, os: "darwin",
 		audio: "aac", extension: ".mp4",
 	},
 	{
-		name: "x265", encoder: "libx265",
+		name: "x265", label: "x265", encoder: "libx265",
 		audio: "aac", extension: ".mp4", evenSize: true, x265Params: true,
 		options: hvc1,
 	},
 	{
-		name: "hevc_nvenc", encoder: "hevc_nvenc", gpu: nvenc,
+		name: "hevc_nvenc", label: "HEVC NVENC", encoder: "hevc_nvenc", gpu: nvenc,
 		audio: "aac", extension: ".mp4",
 		options: hvc1,
 	},
 	{
-		name: "hevc_amf", encoder: "hevc_amf", gpu: amf, os: "windows",
+		name: "hevc_amf", label: "HEVC AMF, AMD", encoder: "hevc_amf", gpu: amf, os: "windows",
 		audio: "aac", extension: ".mp4",
 		options: append([]string{"-quality", "quality"}, hvc1...),
 	},
 	{
-		name: "hevc_videotoolbox", encoder: "hevc_videotoolbox", gpu: videoToolbox, os: "darwin",
+		name: "hevc_videotoolbox", label: "HEVC VideoToolbox, macOS", encoder: "hevc_videotoolbox", gpu: videoToolbox, os: "darwin",
 		audio: "aac", extension: ".mp4",
 		options: hvc1,
 	},
 	{
-		name: "vp9", encoder: "libvpx-vp9",
-		audio: "libopus", extension: ".webm",
+		name: "vp9", label: "VP9", encoder: "libvpx-vp9",
+		audio: "libopus", extension: ".webm", quietFirstPass: true,
 		options: []string{"-row-mt", "1", "-cpu-used", "5", "-deadline", "good"},
 	},
 	{
-		name: "av1", encoder: "libaom-av1",
-		audio: "libopus", extension: ".mp4",
+		name: "av1", label: "AV1", encoder: "libaom-av1",
+		audio: "libopus", extension: ".mp4", quietFirstPass: true,
 		options: append([]string{"-row-mt", "1", "-cpu-used", "8"}, av01...),
 	},
 	{
-		name: "av1_nvenc", encoder: "av1_nvenc", gpu: nvenc,
+		name: "av1_nvenc", label: "AV1 NVENC", encoder: "av1_nvenc", gpu: nvenc,
 		audio: "libopus", extension: ".mp4",
 		options: av01,
 	},
 	{
-		name: "av1_amf", encoder: "av1_amf", gpu: amf, os: "windows",
+		name: "av1_amf", label: "AV1 AMF, AMD", encoder: "av1_amf", gpu: amf, os: "windows",
 		audio: "libopus", extension: ".mp4",
 		options: append([]string{"-quality", "high_quality"}, av01...),
 	},
 	{
-		name: "av1_vaapi", encoder: "av1_vaapi", gpu: vaapi, os: "linux",
+		name: "av1_vaapi", label: "AV1 VA-API, AMD/Intel", encoder: "av1_vaapi", gpu: vaapi, os: "linux",
 		audio: "libopus", extension: ".mp4",
 		options: append([]string{"-rc_mode", "VBR"}, av01...),
 	},
 }
+
+// available reports whether this operating system can use the codec.
+func (c codec) available() bool { return c.os == "" || c.os == runtime.GOOS }
 
 // hardware reports whether the codec uses the GPU. Those ignore ffmpeg's two-pass stats, so they get a single pass.
 func (c codec) hardware() bool { return c.gpu != noGPU }
@@ -142,7 +147,7 @@ func findCodec(name string) (codec, error) {
 func availableCodecs() []string {
 	var names []string
 	for _, c := range codecs {
-		if c.os == "" || c.os == runtime.GOOS {
+		if c.available() {
 			names = append(names, c.name)
 		}
 	}
@@ -382,6 +387,10 @@ func (p *plan) chooseOutput() error {
 		p.output = filepath.Join(output, fmt.Sprintf("small_%s_%s_%s%s",
 			name, p.codec.name, time.Now().Format("20060102150405"), extension))
 		return nil
+	}
+
+	if info, err := os.Stat(filepath.Dir(output)); err != nil || !info.IsDir() {
+		return fmt.Errorf("the output folder (-o) %s doesn't exist", filepath.Dir(output))
 	}
 
 	if old := filepath.Ext(output); old != extension {

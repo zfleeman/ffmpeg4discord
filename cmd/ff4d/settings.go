@@ -64,6 +64,8 @@ func (s settings) clip(v *video) (clip, error) {
 			return clip{}, err
 		}
 	}
+	// The bitrate comes from the clip's length, so an end time past the video's end would make the output too small
+	c.end = min(c.end, v.duration)
 	if c.end <= c.start {
 		return clip{}, fmt.Errorf("Time Paradox?\n\n"+
 			"Something is wrong with your clipping times. Use this information to further diagnose the problem:\n\n"+

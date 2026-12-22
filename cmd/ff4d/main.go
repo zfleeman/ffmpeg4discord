@@ -64,6 +64,17 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if o.web {
+		if o.dryRun {
+			status("%s --dry-run does nothing with --web.", colored(yellow, "Warning:"))
+		}
+		ui, err := newWebUI(ctx, v, o, update)
+		if err != nil {
+			return err
+		}
+		return serveWeb(ctx, ui, o.port, openInBrowser)
+	}
+
 	p, err := newPlan(v, o.settings)
 	if err != nil {
 		return err

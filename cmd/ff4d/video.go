@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -26,6 +27,7 @@ type video struct {
 	audio         []audioTrack
 	hdr           bool
 	ffmpeg        ffmpegBuild
+	details       []streamDetails // everything ffprobe said, for the web page
 }
 
 // audioTrack is one of the video's audio tracks. Kbps is 0 when the file doesn't say.
@@ -34,6 +36,12 @@ type video struct {
 type audioTrack struct {
 	Title string
 	Kbps  float64
+}
+
+// streamDetails is ffprobe's description of one stream, in its own order. The template reads these fields too.
+type streamDetails struct {
+	Kind   string   // "video", "audio", and so on
+	Fields []string // e.g. "codec_name: h264"
 }
 
 // ffmpegBuild describes the installed ffmpeg. It's ffprobe's version, but the two are always installed together.
@@ -102,6 +110,9 @@ func parseProbe(path string, data []byte) (*video, error) {
 		sizeMiB:  size / bytesPerMiB,
 		ffmpeg:   ffmpegBuild{version: probe.ProgramVersion.Version, configuration: probe.ProgramVersion.Configuration},
 	}
+	if v.details, err = readStreamDetails(data); err != nil {
+		return nil, err
+	}
 	for _, stream := range probe.Streams {
 		switch stream.CodecType {
 		case "video":
@@ -132,6 +143,44 @@ func parseProbe(path string, data []byte) (*video, error) {
 		return nil, fmt.Errorf("%s doesn't have any video in it", path)
 	}
 	return v, nil
+}
+
+// readStreamDetails lists every field of every stream. Go's maps don't keep their order, so this reads the JSON one piece
+// at a time instead.
+func readStreamDetails(data []byte) ([]streamDetails, error) {
+	var probe struct {
+		Streams []json.RawMessage `json:"streams"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return nil, err
+	}
+	var all []streamDetails
+	for _, stream := range probe.Streams {
+		var details streamDetails
+		decoder := json.NewDecoder(bytes.NewReader(stream))
+		if _, err := decoder.Token(); err != nil { // the opening {
+			return nil, err
+		}
+		for decoder.More() {
+			name, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			var value json.RawMessage
+			if err := decoder.Decode(&value); err != nil {
+				return nil, err
+			}
+			text := strings.Trim(string(value), `"`)
+			if name == "codec_type" {
+				details.Kind = text
+			}
+			if name != "disposition" && name != "tags" { // long, and not about the video's format
+				details.Fields = append(details.Fields, fmt.Sprintf("%s: %s", name, text))
+			}
+		}
+		all = append(all, details)
+	}
+	return all, nil
 }
 
 // parseFrameRate rounds ffprobe's fraction to a whole number, e.g. 30 for "30000/1001". It returns 0 for "0/0".
