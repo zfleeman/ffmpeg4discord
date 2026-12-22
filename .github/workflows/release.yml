@@ -1,0 +1,39 @@
+name: Release
+
+# Pushing a tag like v1.2.3 builds everything and attaches it to a draft release. Nothing is public until someone
+# checks the draft on GitHub and publishes it. Tags that start with v0 are the Python version's.
+on:
+  push:
+    tags:
+      - "v[1-9]*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+
+      - name: Test
+        run: go vet ./... && go test -short ./...
+
+      - name: Build
+        run: packaging/build.sh "$GITHUB_REF_NAME"
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/ff4d-* dist/checksums.txt --draft --verify-tag --generate-notes
+
+      # The Homebrew formula and winget files, for publishing after the release is public
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-files
+          path: |
+            dist/ff4d.rb
+            dist/winget/

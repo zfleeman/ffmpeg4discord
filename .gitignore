@@ -11,6 +11,7 @@
 !/docs/
 !/go.mod
 !/go.sum
+!/packaging/
 !/pyproject.toml
 !/uv.lock
 

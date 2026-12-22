@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: zfleeman.ff4d
+PackageVersion: {{version}}
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: ff4d.exe
+  PortableCommandAlias: ff4d
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Gyan.FFmpeg
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/zfleeman/ffmpeg4discord/releases/download/v{{version}}/ff4d-windows-amd64.zip
+  InstallerSha256: {{sha256 ff4d-windows-amd64.zip}}
+- Architecture: arm64
+  InstallerUrl: https://github.com/zfleeman/ffmpeg4discord/releases/download/v{{version}}/ff4d-windows-arm64.zip
+  InstallerSha256: {{sha256 ff4d-windows-arm64.zip}}
+ManifestType: installer
+ManifestVersion: 1.12.0
