@@ -291,6 +291,13 @@ func TestOnlyOneEncodeAtATime(t *testing.T) {
 	}
 	w.has(page, "An encode is already running")
 
+	page, code = w.post(w.form(url.Values{"crop": {"0x0"}}))
+	if code != http.StatusBadRequest {
+		t.Errorf("got status %d for a bad form, want 400", code)
+	}
+	w.has(page, "Invalid crop")
+	w.has(page, "const ENCODING = true ;") // the first encode's progress is still there
+
 	stop() // Ctrl+C
 	w.ui.encodes.Wait()
 	if left, _ := filepath.Glob(filepath.Join(w.folder, "small*")); len(left) > 0 {

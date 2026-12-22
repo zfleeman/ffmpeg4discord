@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -148,6 +149,9 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	}
 	o.video = fs.Arg(0)
 
+	if o.config != "" && noConfig {
+		return options{}, errors.New("--config and --no-config can't be used together")
+	}
 	if o.config == "" && !noConfig {
 		if _, err := os.Stat(defaultConfig); err == nil {
 			o.config = defaultConfig
@@ -229,26 +233,49 @@ func applyConfig(fs *flag.FlagSet, path string) error {
 		typed[shortNames[f.Name]] = true
 	})
 
-	for key, value := range config {
-		name := strings.ReplaceAll(key, "_", "-")
+	var problems []error
+	for _, key := range slices.Sorted(maps.Keys(config)) { // sorted, because Go loops over a map in a random order
+		value, name := config[key], strings.ReplaceAll(key, "_", "-")
 		if fs.Lookup(name) == nil || shortNames[name] != "" || slices.Contains(notInConfig, name) {
-			return fmt.Errorf("%s has an unknown setting %q%s", path, key, suggestSetting(fs, key))
+			problems = append(problems, fmt.Errorf("%s has an unknown setting %q%s", path, key, suggestSetting(fs, key)))
+			continue
 		}
 		if value == nil || typed[name] { // null means "use the default"
 			continue
 		}
-		text := fmt.Sprint(value)
-		if list, ok := value.([]any); ok { // "astreams": [0, 2]
-			text = strings.Trim(strings.ReplaceAll(text, " ", ","), "[]")
-			if len(list) == 0 {
-				continue
-			}
+		text, err := configText(name, value)
+		if err == nil {
+			err = fs.Set(name, text)
 		}
-		if err := fs.Set(name, text); err != nil {
-			return fmt.Errorf("%s: %s can't be %q: %w", path, key, text, err)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("%s: %s can't be %q: %w", path, key, text, err))
 		}
 	}
-	return nil
+	return errors.Join(problems...)
+}
+
+// configText turns a setting's JSON value into what the user would type after its flag. The flag checks it from there.
+func configText(name string, value any) (string, error) {
+	text := fmt.Sprint(value)
+	switch value := value.(type) {
+	case string:
+		return value, nil
+	case []any:
+		if name == "astreams" { // [0, 2] is "0,2"
+			tracks := make([]string, len(value))
+			for i, track := range value {
+				tracks[i] = fmt.Sprint(track)
+			}
+			return strings.Join(tracks, ","), nil
+		}
+		return text, errors.New("this setting takes one value, not a list")
+	case map[string]any:
+		return text, errors.New("this setting takes one value, not a group in { }")
+	}
+	if name == "output" { // the only setting where any text is fine, so nothing after this would notice
+		return text, errors.New("put the file or folder name in quotes")
+	}
+	return text, nil
 }
 
 // suggestSetting returns ", did you mean ...?" when a config setting looks like a misspelled one.

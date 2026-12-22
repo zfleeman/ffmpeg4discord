@@ -154,13 +154,16 @@ func (ui *webUI) startEncode(w http.ResponseWriter, r *http.Request) {
 			problems = append(problems, errorForPage(problem))
 		}
 	}
-	if len(problems) > 0 {
-		ui.render(w, http.StatusBadRequest, pageData{Values: values, Errors: problems})
-		return
-	}
 
 	ui.mu.Lock()
-	if ui.job.running() {
+	running := ui.job.running()
+	if len(problems) > 0 {
+		ui.mu.Unlock()
+		// Another tab can have an encode going, so keep showing its progress
+		ui.render(w, http.StatusBadRequest, pageData{Values: values, Encoding: running, Errors: problems})
+		return
+	}
+	if running {
 		ui.mu.Unlock()
 		ui.render(w, http.StatusConflict, pageData{Values: values, Encoding: true,
 			Errors: []string{"An encode is already running. Wait for it to finish, then try again."}})
