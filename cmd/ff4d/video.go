@@ -1,0 +1,185 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// fallbackAudioKbps is used when the video doesn't report an audio bitrate. MKV files, like OBS recordings, don't.
+const fallbackAudioKbps = 96
+
+// bytesPerMiB converts between bytes and mebibytes. macOS Finder shows megabytes, so its sizes look a little larger.
+const bytesPerMiB = 1024 * 1024
+
+// Video is what ff4d knows about the input file. It's read once and never changes.
+type Video struct {
+	Path          string
+	Duration      time.Duration
+	SizeMiB       float64
+	Width, Height int // as ffmpeg's filters see them, after any rotation
+	FPS           int // rounded
+	Audio         []AudioTrack
+	HDR           bool
+	FFmpeg        FFmpegBuild
+}
+
+// AudioTrack is one of the video's audio tracks. Kbps is 0 when the file doesn't say.
+type AudioTrack struct {
+	Title string
+	Kbps  float64
+}
+
+// FFmpegBuild describes the installed ffmpeg. It's ffprobe's version, but the two are always installed together.
+type FFmpegBuild struct {
+	Version       string // e.g. "9.0.1", "n7.1", "4.4.2-0ubuntu0.22.04.1", or "N-119043-g1234567" for a nightly
+	Configuration string // the options it was built with
+}
+
+// probeOutput is the part of ffprobe's JSON that ff4d uses. ffprobe puts many of its numbers in quotes.
+type probeOutput struct {
+	ProgramVersion struct {
+		Version       string `json:"version"`
+		Configuration string `json:"configuration"`
+	} `json:"program_version"`
+	Format struct {
+		Duration string `json:"duration"`
+		Size     string `json:"size"`
+	} `json:"format"`
+	Streams []struct {
+		CodecType     string            `json:"codec_type"`
+		Width         int               `json:"width"`
+		Height        int               `json:"height"`
+		FrameRate     string            `json:"r_frame_rate"`
+		BitRate       string            `json:"bit_rate"`
+		ColorTransfer string            `json:"color_transfer"`
+		Tags          map[string]string `json:"tags"`
+		SideData      []struct {
+			Rotation *float64 `json:"rotation"` // a pointer, so "no rotation given" is different from 0
+		} `json:"side_data_list"`
+	} `json:"streams"`
+}
+
+// readVideo runs ffprobe on a file and picks out what ff4d needs.
+func readVideo(path string) (*Video, error) {
+	data, err := runFFprobe(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseProbe(path, data)
+}
+
+// parseProbe turns ffprobe's JSON into a Video.
+func parseProbe(path string, data []byte) (*Video, error) {
+	var probe probeOutput
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return nil, fmt.Errorf("couldn't understand ffprobe's output for %s: %w", path, err)
+	}
+
+	seconds, err := strconv.ParseFloat(probe.Format.Duration, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s doesn't have a duration, so it may not be a video", path)
+	}
+	size, err := strconv.ParseFloat(probe.Format.Size, 64)
+	if err != nil {
+		return nil, fmt.Errorf("ffprobe couldn't tell how large %s is", path)
+	}
+
+	video := &Video{
+		Path:     path,
+		Duration: time.Duration(seconds * float64(time.Second)),
+		SizeMiB:  size / bytesPerMiB,
+		FFmpeg:   FFmpegBuild(probe.ProgramVersion),
+	}
+	for _, stream := range probe.Streams {
+		switch stream.CodecType {
+		case "video":
+			if video.Width != 0 {
+				continue // a second video stream is usually cover art
+			}
+			video.Width, video.Height = stream.Width, stream.Height
+			video.FPS = parseFrameRate(stream.FrameRate)
+			// The two kinds of HDR: PQ (HDR10, Dolby Vision) and HLG
+			video.HDR = stream.ColorTransfer == "smpte2084" || stream.ColorTransfer == "arib-std-b67"
+
+			// Phones often store video sideways with a rotation. Old ffmpeg versions report it as a tag.
+			rotation, _ := strconv.Atoi(stream.Tags["rotate"])
+			for _, sideData := range stream.SideData {
+				if sideData.Rotation != nil {
+					rotation = int(*sideData.Rotation)
+				}
+			}
+			if turn := rotation % 180; turn == 90 || turn == -90 {
+				video.Width, video.Height = video.Height, video.Width
+			}
+		case "audio":
+			bitsPerSecond, _ := strconv.ParseFloat(stream.BitRate, 64) // stays 0 when it's missing
+			video.Audio = append(video.Audio, AudioTrack{Title: stream.Tags["title"], Kbps: bitsPerSecond / 1000})
+		}
+	}
+	if video.Width == 0 {
+		return nil, fmt.Errorf("%s doesn't have any video in it", path)
+	}
+	return video, nil
+}
+
+// parseFrameRate rounds ffprobe's fraction to a whole number, e.g. 30 for "30000/1001". It returns 0 for "0/0".
+func parseFrameRate(fraction string) int {
+	top, bottom, _ := strings.Cut(fraction, "/")
+	frames, err1 := strconv.ParseFloat(top, 64)
+	seconds, err2 := strconv.ParseFloat(bottom, 64)
+	if err1 != nil || err2 != nil || seconds == 0 {
+		return 0
+	}
+	return int(math.Round(frames / seconds))
+}
+
+// SourceAudioKbps is the first audio track's bitrate, or 0 for a video without audio.
+func (v *Video) SourceAudioKbps() float64 {
+	if len(v.Audio) == 0 {
+		return 0
+	}
+	if v.Audio[0].Kbps == 0 {
+		return fallbackAudioKbps
+	}
+	return v.Audio[0].Kbps
+}
+
+// MajorVersion returns ffmpeg's major version. ok is false for nightly builds, which don't have one and are always
+// recent, so callers should treat them like the newest version.
+func (b FFmpegBuild) MajorVersion() (major int, ok bool) {
+	number, _, _ := strings.Cut(strings.TrimLeft(b.Version, "nN"), ".")
+	major, err := strconv.Atoi(number)
+	// "N-119043-g1234567" becomes "-119043-g1234567", which isn't a number
+	return major, err == nil
+}
+
+// AtLeast reports whether ffmpeg is this major version or newer.
+func (b FFmpegBuild) AtLeast(version int) bool {
+	major, ok := b.MajorVersion()
+	return !ok || major >= version
+}
+
+// TonemapFilters returns the ffmpeg filters that convert HDR video to SDR, or "" when this ffmpeg can't.
+//
+// Both versions convert the picture to linear light, squeeze the bright highlights into SDR's range, then convert
+// back to standard BT.709 video. The "mobius" curve keeps game footage about as bright as the source, where "hable"
+// came out noticeably darker.
+func (b FFmpegBuild) TonemapFilters() string {
+	// zscale is the usual choice, but it's only there when ffmpeg was built with libzimg. The scale filter treats
+	// 203 nits as SDR white, so npl=203 makes both versions look the same.
+	if strings.Contains(b.Configuration, "--enable-libzimg") {
+		return "zscale=npl=203:t=linear,format=pix_fmts=gbrpf32le,zscale=p=bt709," +
+			"tonemap=desat=0:tonemap=mobius,zscale=m=bt709:r=tv:t=bt709"
+	}
+	// ffmpeg 8 taught the built-in scale filter the same conversions, which helps builds like Homebrew's.
+	if b.AtLeast(8) {
+		return "scale=out_primaries=bt709:out_transfer=linear,format=pix_fmts=gbrpf32le," +
+			"tonemap=desat=0:tonemap=mobius," +
+			"scale=in_primaries=bt709:in_transfer=linear:out_color_matrix=bt709:out_primaries=bt709:out_range=tv:out_transfer=bt709"
+	}
+	return ""
+}
