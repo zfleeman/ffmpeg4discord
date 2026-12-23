@@ -3,11 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    {% if version_info and version_info.current_version %}
-        <title>ffmpeg4discord v{{ version_info.current_version }}</title>
-    {% else %}
-        <title>ffmpeg4discord's Web UI</title>
-    {% endif %}
+    <title>ffmpeg4discord {{.Version}}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.5.0/font/bootstrap-icons.css">
 </head>
@@ -17,41 +13,50 @@
             <div class="col">
                 <h1 class="h3 mb-1">
                     ffmpeg4discord
-                    {% if version_info and version_info.current_version %}
-                        <small class="text-muted">v{{ version_info.current_version }}</small>
-                    {% endif %}
+                    <small class="text-muted">{{.Version}}</small>
                 </h1>
-                {% if version_info and version_info.update_available %}
+                {{if .NewVersion}}
                     <div class="alert alert-warning py-2" role="alert">
-                        New version available: <strong>{{ version_info.latest_version }}</strong>
-                        (you are running {{ version_info.current_version }}).
-                        <span class="ms-2">Upgrade with: <code>pip install -U ffmpeg4discord</code></span>
+                        New version available: <strong>{{.NewVersion}}</strong> (you are running {{.Version}}).
+                        <a class="ms-2" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">Get it on GitHub</a>
                     </div>
-                {% endif %}
+                {{end}}
             </div>
         </div>
+        {{with .Result}}
         <div class="row mt-3">
-            <div class="alert alert-light" role="alert" {{ "hidden" if alert_hidden else "" }}>
-                <p>{{ message }}</p>
-                {% if commands_text %}
-                <pre class="bg-dark text-light p-3 rounded" style="white-space: pre-wrap; font-size: 0.8rem;"><code>{{ commands_text }}</code></pre>
-                {% endif %}
+            <div class="alert alert-light" role="alert">
+                <p>Your compressed video ({{printf "%.2f" .SizeMiB}} MiB) is at {{.Path}}</p>
+                <p class="mb-1">{{.CommandsTitle}}</p>
+                <pre class="bg-dark text-light p-3 rounded" style="white-space: pre-wrap; font-size: 0.8rem;"><code>{{.Commands}}</code></pre>
                 <span class="text-danger">The server is still running. Do not forget to terminate it.</span>
             </div>
         </div>
-        {% if errors %}
+        {{end}}
+        {{if .Warnings}}
+        <div class="row mt-3">
+            <div class="alert alert-warning" role="alert">
+                <ul class="mb-0">
+                    {{range .Warnings}}
+                    <li>{{.}}</li>
+                    {{end}}
+                </ul>
+            </div>
+        </div>
+        {{end}}
+        {{if .Errors}}
         <div class="row mt-3">
             <div class="alert alert-danger" role="alert">
                 <p class="mb-1">Nothing was encoded. Fix these and try again:</p>
                 <ul class="mb-0">
-                    {% for error in errors %}
-                    <li style="white-space: pre-wrap;">{{ error }}</li>
-                    {% endfor %}
+                    {{range .Errors}}
+                    <li style="white-space: pre-wrap;">{{.}}</li>
+                    {{end}}
                 </ul>
             </div>
         </div>
-        {% endif %}
-        <div class="row mt-3" id="progressPanel" {{ "" if encoding else "hidden" }}>
+        {{end}}
+        <div class="row mt-3" id="progressPanel" {{if not .Encoding}}hidden{{end}}>
             <div class="col">
                 <div class="progress" role="progressbar" aria-label="Encode progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                     <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
@@ -61,7 +66,7 @@
             </div>
         </div>
         <div class="row mt-3">
-            <video id="myVideo" src="{{ file_url }}" preload="auto" controls>
+            <video id="myVideo" src="/video" preload="auto" controls>
                 Your browser does not support the video tag.
             </video>
             <div id="playbackNotice" class="alert alert-warning mt-2" hidden>
@@ -82,13 +87,13 @@
             <div class="row mb-3">
                 <div class="col">
                     <label for="startTime" class="form-label padding-top">Start Time:</label>
-                    <input class="form-range" type="range" name="startTime" id="startTime" min="0" step="0.001" max="{{ twopass.duration }}" value="{{ values.startTime }}">
-                    <span id="startTimeLabel">{{ values.startTime }} seconds</span>
+                    <input class="form-range" type="range" name="startTime" id="startTime" min="0" step="0.001" max="{{.Source.Duration}}" value="{{.Values.Start}}">
+                    <span id="startTimeLabel">{{.Values.Start}} seconds</span>
                 </div>
                 <div class="col">
                     <label for="endTime" class="form-label">End Time:</label>
-                    <input class="form-range" type="range" name="endTime" id="endTime" min="0" step="0.001" max="{{ twopass.duration }}" value="{{ values.endTime }}">
-                    <span id="endTimeLabel">{{ values.endTime }} seconds</span>
+                    <input class="form-range" type="range" name="endTime" id="endTime" min="0" step="0.001" max="{{.Source.Duration}}" value="{{.Values.End}}">
+                    <span id="endTimeLabel">{{.Values.End}} seconds</span>
                     <div id="endTimeFeedback" class="invalid-feedback"></div>
                 </div>
             </div>
@@ -103,62 +108,46 @@
             <div class="row mb-3 row-cols-5">
                 <div class="col">
                     <label for="resolution" class="form-label">Resolution</label>
-                    <input class="form-control" name="resolution" id="resolution" type="text" value="{{ values.resolution }}" />
+                    <input class="form-control" name="resolution" id="resolution" type="text" value="{{.Values.Resolution}}" />
                     <div id="resolutionFeedback" class="invalid-feedback"></div>
                     <div class="form-text">e.g. 1280x720, 720, or 50%</div>
                 </div>
                 <div class="col">
-                    <label for="target_filesize" class="form-label"><span id="targetApprox">{{ "Approximate" if values.approx else "Target" }}</span> File Size (MB)</label>
-                    <input class="form-control" name="target_filesize" id="target_filesize" type="number" min="0" step="any" value="{{ values.target_filesize }}" />
+                    <label for="target_filesize" class="form-label"><span id="targetApprox">{{if .Values.Approx}}Approximate{{else}}Target{{end}}</span> File Size (MB)</label>
+                    <input class="form-control" name="target_filesize" id="target_filesize" type="number" min="0" step="any" value="{{.Values.Target}}" />
                     <div id="target_filesizeFeedback" class="invalid-feedback"></div>
                     <div id="bitrateEstimate" class="form-text"></div>
                     <div class="form-check form-switch mt-2">
-                        <input class="form-check-input" type="checkbox" role="switch" id="approx" value="True" name="approx" {{ "checked" if values.approx else "" }}>
+                        <input class="form-check-input" type="checkbox" role="switch" id="approx" value="True" name="approx" {{if .Values.Approx}}checked{{end}}>
                         <label class="form-check-label" for="approx">Approximate file size</label>
                     </div>
                 </div>
                 <div class="col">
                     <label for="audio_br" class="form-label">Audio Bitrate (kbps)</label>
-                    <input class="form-control" name="audio_br" id="audio_br" type="number" min="0" step="any" value="{{ values.audio_br }}" />
+                    <input class="form-control" name="audio_br" id="audio_br" type="number" min="0" step="any" value="{{.Values.AudioKbps}}" />
                     <div id="audio_brFeedback" class="invalid-feedback"></div>
                 </div>
                 <div class="col">
                     <label for="crop" class="form-label">Crop</label>
-                    <input class="form-control" name="crop" id="crop" type="text" value="{{ values.crop }}" />
+                    <input class="form-control" name="crop" id="crop" type="text" value="{{.Values.Crop}}" />
                     <div id="cropFeedback" class="invalid-feedback"></div>
                 </div>
                 <div class="col">
                     <label for="output" class="form-label">Output Folder/File</label>
-                    <input class="form-control" name="output" id="output" type="text" value="{{ values.output }}" />
+                    <input class="form-control" name="output" id="output" type="text" value="{{.Values.Output}}" />
                 </div>
                 <div class="col">
                     <label for="framerate" class="form-label">Frame Rate</label>
-                    <input class="form-control" name="framerate" id="framerate" type="number" min="1" step="1" value="{{ values.framerate }}" />
+                    <input class="form-control" name="framerate" id="framerate" type="number" min="1" step="1" value="{{.Values.FrameRate}}" />
                     <div id="framerateFeedback" class="invalid-feedback"></div>
-                    <div id="framerateHint" class="form-text" hidden>The video is {{ source.framerate }} fps, so ff4d keeps {{ source.framerate }} fps.</div>
+                    <div id="framerateHint" class="form-text" hidden>The video is {{.Source.FrameRate}} fps, so ff4d keeps {{.Source.FrameRate}} fps.</div>
                 </div>
                 <div class="col">
                     <label for="codec" class="form-label">Video Codec</label>
                     <select name="codec" id="codec" class="form-select">
-                        {% set codec_labels = {
-                            "x264": "x264 (.mp4)",
-                            "h264_nvenc": "H264 NVENC (.mp4)",
-                            "h264_amf": "H264 AMF (AMD, .mp4)",
-                            "h264_vaapi": "H264 VA-API (AMD/Intel, .mp4)",
-                            "h264_videotoolbox": "H264 VideoToolbox (macOS, .mp4)",
-                            "x265": "x265 (.mp4)",
-                            "hevc_nvenc": "HEVC NVENC (.mp4)",
-                            "hevc_amf": "HEVC AMF (AMD, .mp4)",
-                            "hevc_videotoolbox": "HEVC VideoToolbox (macOS, .mp4)",
-                            "vp9": "VP9 (.webm)",
-                            "av1": "AV1 (.mp4)",
-                            "av1_nvenc": "AV1 NVENC (.mp4)",
-                            "av1_amf": "AV1 AMF (AMD, .mp4)",
-                            "av1_vaapi": "AV1 VA-API (AMD/Intel, .mp4)",
-                        } %}
-                        {% for codec in codecs %}
-                        <option {{ "selected" if values.codec == codec else "" }} value="{{ codec }}">{{ codec_labels[codec] }}</option>
-                        {% endfor %}
+                        {{range .Codecs}}
+                        <option {{if eq .Name $.Values.Codec}}selected{{end}} value="{{.Name}}">{{.Label}}</option>
+                        {{end}}
                     </select>
                 </div>
                 <div class="col">
@@ -171,14 +160,14 @@
                             id="include_audio"
                             name="include_audio"
                             value="True"
-                            {{ "checked" if values.include_audio else "" }}
+                            {{if .Values.Audio}}checked{{end}}
                         >
                         <label class="form-check-label" for="include_audio">Enabled</label>
                     </div>
                 </div>
-                {% if twopass.audio_streams|length > 1 %}
+                {{if gt (len .Audio) 1}}
                 <div class="col" id="audioMixingCol">
-                    <label class="form-label d-block">Audio Mixing<br /><small><em>({{twopass.audio_streams|length}} audio tracks found)</small></em></label>
+                    <label class="form-label d-block">Audio Mixing<br /><small><em>({{len .Audio}} audio tracks found)</small></em></label>
                     <div class="form-check">
                         <input
                             class="form-check-input"
@@ -186,7 +175,7 @@
                             name="amix_mode"
                             id="amix_off"
                             value="off"
-                            {% if values.amix_mode not in ["mix", "mix_normalize"] %}checked{% endif %}
+                            {{if eq .Values.MixMode "off"}}checked{{end}}
                         >
                         <label class="form-check-label" for="amix_off">
                             No mixing (keeps the first checked track)
@@ -199,7 +188,7 @@
                             name="amix_mode"
                             id="amix_mix"
                             value="mix"
-                            {% if values.amix_mode == "mix" %}checked{% endif %}
+                            {{if eq .Values.MixMode "mix"}}checked{{end}}
                         >
                         <label class="form-check-label" for="amix_mix">
                             Mix tracks
@@ -212,7 +201,7 @@
                             name="amix_mode"
                             id="amix_mix_normalize"
                             value="mix_normalize"
-                            {% if values.amix_mode == "mix_normalize" %}checked{% endif %}
+                            {{if eq .Values.MixMode "mix_normalize"}}checked{{end}}
                         >
                         <label class="form-check-label" for="amix_mix_normalize">
                             Mix tracks + normalize audio
@@ -223,32 +212,27 @@
                 <div class="col" id="audioStreamsCol">
                     <label class="form-label d-block">Audio Streams</label>
                     <div class="row row-cols-2 g-1 mt-1">
-                        {% for stream in twopass.audio_streams %}
-                        {% set idx = loop.index0 %}
+                        {{range $i, $track := .Audio}}
                         <div class="col">
                             <div class="form-check" style="margin-bottom: 0;">
                                 <input
                                     class="form-check-input"
                                     type="checkbox"
                                     name="astreams"
-                                    id="astream_{{ idx }}"
-                                    value="{{ idx }}"
-                                    {% if values.astreams is not none %}
-                                        {% if idx in values.astreams %}checked{% endif %}
-                                    {% else %}
-                                        checked
-                                    {% endif %}
+                                    id="astream_{{$i}}"
+                                    value="{{$i}}"
+                                    {{if index $.Values.Tracks $i}}checked{{end}}
                                 >
-                                <label class="form-check-label" for="astream_{{ idx }}" style="font-size: 0.9rem;">
-                                    {{ idx }}{% if stream.tags and stream.tags.title %}: {{ stream.tags.title }}{% endif %}
+                                <label class="form-check-label" for="astream_{{$i}}" style="font-size: 0.9rem;">
+                                    {{$i}}{{with $track.Title}}: {{.}}{{end}}
                                 </label>
                             </div>
                         </div>
-                        {% endfor %}
+                        {{end}}
                     </div>
                     <div id="astreamsFeedback" class="invalid-feedback"></div>
                 </div>
-                {% endif %}
+                {{end}}
             </div>
 
             <div class="row mb-3">
@@ -262,7 +246,7 @@
             <div class="row mb-3 row-cols-5">
                 <div class="col">
                     <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="verbose" value="True" name="verbose" {{ "checked" if values.verbose else "" }}>
+                        <input class="form-check-input" type="checkbox" role="switch" id="verbose" value="True" name="verbose" {{if .Values.Verbose}}checked{{end}}>
                         <label class="form-check-label" for="verbose">Verbose FFmpeg Logs</label>
                     </div>
                 </div>
@@ -278,31 +262,17 @@
                 <div class="row mb-3">
                     <div class="col">
                         <h4>Video Streams</h4>
-                        {% set video_streams = twopass.probe["streams"] | selectattr("codec_type", "equalto", "video") | list %}
-                        {% if video_streams %}
-                            <pre class="bg-dark text-light p-3 rounded" style="max-height: 200px; overflow: auto; font-size: 0.8rem;"><code>{% for stream in video_streams %}-- Stream {{ loop.index0 }} --
-{% for key, value in stream.items() %}{% if key not in ["disposition", "tags"] %}{{ key }}: {{ value }}
-{% endif %}{% endfor %}
-
-{% endfor %}</code></pre>
-                        {% else %}
-                            <p class="text-muted">No video streams found.</p>
-                        {% endif %}
+                        <pre class="bg-dark text-light p-3 rounded" style="max-height: 200px; overflow: auto; font-size: 0.8rem;"><code>{{range .VideoDetails}}{{range .Fields}}{{.}}
+{{end}}
+{{else}}None{{end}}</code></pre>
                     </div>
                 </div>
                 <div class="row mb-3">
                     <div class="col">
                         <h4>Audio Streams</h4>
-                        {% set audio_streams = twopass.probe["streams"] | selectattr("codec_type", "equalto", "audio") | list %}
-                        {% if audio_streams %}
-                            <pre class="bg-dark text-light p-3 rounded" style="max-height: 200px; overflow: auto; font-size: 0.8rem;"><code>{% for stream in audio_streams %}-- Stream {{ loop.index0 }} --
-{% for key, value in stream.items() %}{% if key not in ["disposition", "tags"] %}{{ key }}: {{ value }}
-{% endif %}{% endfor %}
-
-{% endfor %}</code></pre>
-                        {% else %}
-                            <p class="text-muted">No audio streams found.</p>
-                        {% endif %}
+                        <pre class="bg-dark text-light p-3 rounded" style="max-height: 200px; overflow: auto; font-size: 0.8rem;"><code>{{range .AudioDetails}}{{range .Fields}}{{.}}
+{{end}}
+{{else}}None{{end}}</code></pre>
                     </div>
                 </div>
             </div>
@@ -310,10 +280,10 @@
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
     <script>
-        // Facts about the input video, from source_facts() in __main__.py
-        const SOURCE = {{ source | tojson }};
+        // Facts about the input video, from the sourceFacts type in web.go
+        const SOURCE = {{.Source}};
         // True while an encode runs in the background
-        const ENCODING = {{ encoding | tojson }};
+        const ENCODING = {{.Encoding}};
         const form = document.getElementById('encodeForm');
         const video = document.getElementById('myVideo');
         const startTimeInput = document.getElementById('startTime');
@@ -424,7 +394,7 @@
             return input.value.trim() === '' ? null : Number(input.value);
         }
 
-        // The clip length and the kbps for audio and video, with the same math as _bitrate_targets() in twopass.py.
+        // The clip length and the kbps for audio and video, with the same math as videoBitrate() in command.go.
         // Returns null while the times, file size, or audio bitrate aren't usable.
         function bitrateBudget() {
             const start = Number(startTimeInput.value);

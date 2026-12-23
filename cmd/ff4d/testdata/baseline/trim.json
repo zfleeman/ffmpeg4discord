@@ -1,0 +1,134 @@
+{
+  "whole video": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": null, "end": null, "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:02:00", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "586000", "-bufsize", "1172000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "849700.0", "-minrate", "293000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:02:00", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "586000", "-bufsize", "1172000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "849700.0", "-minrate", "293000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "start only": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:01:30", "end": null, "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:01:30", "-to", "00:02:00", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "2634000", "-bufsize", "5268000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "3819300.0", "-minrate", "1317000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:01:30", "-to", "00:02:00", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "2634000", "-bufsize", "5268000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "3819300.0", "-minrate", "1317000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "end only": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": null, "end": "00:00:20", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:00:20", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:00:20", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "minutes and seconds": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "01:05", "end": "01:25", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:01:05", "-to", "00:01:25", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:01:05", "-to", "00:01:25", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "seconds": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "5", "end": "25.5", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:05", "-to", "00:00:25.500", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "3900000", "-bufsize", "7800000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5655000.0", "-minrate", "1950000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:05", "-to", "00:00:25.500", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "3900000", "-bufsize", "7800000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5655000.0", "-minrate", "1950000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "milliseconds": {
+    "video": "game clip",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10.250", "end": "00:00:20.75", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10.250", "-to", "00:00:20.750", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "7705000", "-bufsize", "15410000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "11172250.0", "-minrate", "3852500.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10.250", "-to", "00:00:20.750", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "7705000", "-bufsize", "15410000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "11172250.0", "-minrate", "3852500.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "percentages": {
+    "video": "odd length",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "25%", "end": "62.5%", "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:22.579", "-to", "00:00:56.448", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "2322000", "-bufsize", "4644000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "3366900.0", "-minrate", "1161000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:22.579", "-to", "00:00:56.448", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "2322000", "-bufsize", "4644000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "3366900.0", "-minrate", "1161000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "whole video with an odd length": {
+    "video": "odd length",
+    "file": "clip.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": null, "end": null, "output": "small.mp4"},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:01:30.317", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "811000", "-bufsize", "1622000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "1175950.0", "-minrate", "405500.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:01:30.317", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "811000", "-bufsize", "1622000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "1175950.0", "-minrate", "405500.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "file name with both times": {
+    "video": "game clip",
+    "file": "000010-000145.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "filename_times": true},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:01:45", "-i", "000010-000145.mp4", "-map", "0:v", "-f", "null", "-b:v", "766000", "-bufsize", "1532000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "1110700.0", "-minrate", "383000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:01:45", "-i", "000010-000145.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "766000", "-bufsize", "1532000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "1110700.0", "-minrate", "383000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "file name with a start time": {
+    "video": "game clip",
+    "file": "000120.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "filename_times": true},
+    "commands": [
+      ["ffmpeg", "-ss", "00:01:20", "-to", "00:02:00", "-i", "000120.mp4", "-map", "0:v", "-f", "null", "-b:v", "1952000", "-bufsize", "3904000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "2830400.0", "-minrate", "976000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:01:20", "-to", "00:02:00", "-i", "000120.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "1952000", "-bufsize", "3904000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "2830400.0", "-minrate", "976000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "file name with other digits after the start": {
+    "video": "game clip",
+    "file": "000120-abc.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "filename_times": true},
+    "commands": [
+      ["ffmpeg", "-ss", "00:01:20", "-to", "00:02:00", "-i", "000120-abc.mp4", "-map", "0:v", "-f", "null", "-b:v", "1952000", "-bufsize", "3904000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "2830400.0", "-minrate", "976000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:01:20", "-to", "00:02:00", "-i", "000120-abc.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "1952000", "-bufsize", "3904000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "2830400.0", "-minrate", "976000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  },
+  "file name without times": {
+    "video": "game clip",
+    "file": "SomethingElse.mp4",
+    "ffmpeg": "9.0.1",
+    "configuration": "--enable-gpl --enable-libx264",
+    "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "filename_times": true},
+    "commands": [
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:02:00", "-i", "SomethingElse.mp4", "-map", "0:v", "-f", "null", "-b:v", "586000", "-bufsize", "1172000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "849700.0", "-minrate", "293000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:00", "-to", "00:02:00", "-i", "SomethingElse.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "586000", "-bufsize", "1172000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "849700.0", "-minrate", "293000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+    ]
+  }
+}

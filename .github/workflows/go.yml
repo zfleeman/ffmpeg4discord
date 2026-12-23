@@ -1,0 +1,121 @@
+name: Go
+
+on: pull_request
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+
+      # The tests do a few short real encodes
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+
+      # Git on Windows can change line endings, which gofmt reports as unformatted. Checking once on Linux is enough.
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: go vet
+        run: go vet ./...
+
+      # The quotes are for PowerShell, which would split the name at the dot
+      - name: go test
+        run: go test "-coverprofile=coverage.out" ./...
+
+      # Only checked on Linux, because each system skips the code that's for the others
+      - name: Tests have to run at least 90% of the code
+        if: runner.os == 'Linux'
+        run: go tool cover -func=coverage.out | awk '/^total:/ { print; exit ($3 + 0 < 90) }'
+
+  # Builds the release files without publishing them, then tries them
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: stable
+
+      # Releases run the tests this way too. This machine has no ffmpeg, so it catches a short test that needs it.
+      - name: Test without ffmpeg
+        run: go test -short ./...
+
+      - name: Build
+        run: packaging/build.sh v0.0.0
+
+      - name: Check the winget files
+        run: |
+          check() { pipx run check-jsonschema --schemafile "https://aka.ms/winget-manifest.$1.1.12.0.schema.json" "dist/winget/$2"; }
+          check version zfleeman.ff4d.yaml
+          check installer zfleeman.ff4d.installer.yaml
+          check defaultLocale zfleeman.ff4d.locale.en-US.yaml
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dist
+          path: dist/
+
+  try-package:
+    needs: package
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Run it (Linux)
+        if: runner.os == 'Linux'
+        run: tar -xzf dist/ff4d-linux-amd64.tar.gz && ./ff4d --version | grep 'v0.0.0'
+
+      - name: Run it (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          Expand-Archive dist/ff4d-windows-amd64.zip out
+          if ((./out/ff4d.exe --version) -ne "ff4d v0.0.0") { exit 1 }
+
+      # Homebrew only installs formulas from a tap, so this makes a temporary one that uses the files built above
+      - name: Install it with Homebrew (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git zfleeman/test
+          sed "s#https://github.com/zfleeman/ffmpeg4discord/releases/download/v0.0.0#file://$PWD/dist#" dist/ff4d.rb \
+            > "$(brew --repository zfleeman/test)/Formula/ff4d.rb"
+          brew install zfleeman/test/ff4d
+          brew test zfleeman/test/ff4d
+
+      # Downloads come from a small web server here, because this version isn't on GitHub
+      - name: Install it with install.ps1 (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $script = (Get-Content dist/install.ps1 -Raw).Replace("https://github.com/zfleeman/ffmpeg4discord/releases/download/v0.0.0", "http://localhost:8000")
+          Set-Content dist/install.ps1 $script
+          Start-Process python "-m http.server 8000 --directory dist"
+          Start-Sleep 3
+          powershell -c "irm http://localhost:8000/install.ps1 | iex"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # A new terminal would get its PATH from here
+          $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+          if ((ff4d --version) -ne "ff4d v0.0.0") { exit 1 }
+          ffmpeg -version
+          ffprobe -version
