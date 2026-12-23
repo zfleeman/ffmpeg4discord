@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from textwrap import dedent
 from typing import Callable, Optional
+from urllib.parse import urlsplit
 
 import ffmpeg
 from flask import Flask, redirect, render_template, request, send_file, url_for
@@ -28,6 +29,9 @@ MIN_RETRY_STEP = 0.02
 # the formats the web UI accepts, e.g. 1280x720, 720, or 50% for a resolution, and 255x0x1410x1080 for a crop
 RESOLUTION_PATTERN = re.compile(r"\d+x\d+|\d+|\d+(\.\d+)?%")
 CROP_PATTERN = re.compile(r"\d+x\d+x\d+x\d+")
+
+# where the terminal and the web UI send people who are ready to switch to the version that replaced this one
+MOVED_URL = "https://github.com/zfleeman/ffmpeg4discord#installation"
 
 
 def twopass_loop(
@@ -54,7 +58,17 @@ def twopass_loop(
     with tempfile.TemporaryDirectory(prefix="ff4d-", ignore_cleanup_errors=True) as log_dir:
         attempt = 1
         while True:
-            result = twopass.run(settings, on_pass=on_pass, log_dir=log_dir, reuse_first_pass=attempt > 1)
+            try:
+                result = twopass.run(settings, on_pass=on_pass, log_dir=log_dir, reuse_first_pass=attempt > 1)
+            except (ValueError, RuntimeError) as exc:
+                if attempt == 1:
+                    raise
+                # Only the bitrate changed since the last attempt worked, so it's now too low for ff4d or the encoder
+                Path(result.output_filename).unlink(missing_ok=True)  # ffmpeg leaves an empty file when it fails
+                raise ValueError(
+                    f"Couldn't get the output under {target_filesize:g} MiB. The bitrate it needs is probably too low "
+                    f"for {settings.codec}. Try a larger target size (File Size, or -s) or a shorter clip."
+                ) from exc
 
             # check if the filesize is within the target
             if result.output_filesize < target_filesize or approx:
@@ -74,7 +88,7 @@ def twopass_loop(
             # scale by how far off we are, but always cut by at least MIN_RETRY_STEP so an output
             # that lands just over the target doesn't retry at a near-identical bitrate
             adjustment_ratio = min(target_filesize / result.output_filesize, 1 - MIN_RETRY_STEP)
-            settings = replace(settings, target_filesize=max(settings.target_filesize * adjustment_ratio, 0.1))
+            settings = replace(settings, target_filesize=settings.target_filesize * adjustment_ratio)
             attempt += 1
 
 
@@ -396,6 +410,22 @@ def parse_encode_form(form, twopass: TwoPass, codecs: list[str]) -> tuple[Encode
     return settings, []
 
 
+def from_another_site(headers, host: str) -> bool:
+    """
+    Whether another website sent this request. Any page open in the user's browser can post to the web UI.
+
+    Args:
+        headers: The request's headers (Flask's `request.headers`).
+        host (str): The web UI's own host and port, e.g. "127.0.0.1:5123".
+    """
+    # Browsers set this one themselves, so a website can't fake it
+    if site := headers.get("Sec-Fetch-Site"):
+        return site not in ("same-origin", "none")
+    # Older browsers only send Origin. Tools like curl send neither, and they aren't websites.
+    origin = headers.get("Origin")
+    return origin is not None and urlsplit(origin).netloc != host
+
+
 @contextmanager
 def exit_on_setting_error():
     """TwoPass and get_args raise ValueError for bad settings. Log the message, which says what to change, and exit."""
@@ -432,6 +462,9 @@ def main() -> None:
             ).strip()
             + "\033[0m"
         )
+
+    print("ff4d is now a single program that doesn't need Python, and new features only go into that version.")
+    print(f"How to switch: {MOVED_URL}")
 
     # get args from the command line
     with exit_on_setting_error():
@@ -488,6 +521,7 @@ def main() -> None:
                 source=source,
                 codecs=codecs,
                 version_info=version_info,
+                moved_url=MOVED_URL,
                 values=values,
                 encoding=encoding,
                 **kwargs,
@@ -515,6 +549,9 @@ def main() -> None:
         @app.route("/encode", methods=["POST"])
         def form_twopass():
             nonlocal job
+            if from_another_site(request.headers, request.host):
+                return "This form only works from ff4d's own page.", 403
+
             with job_lock:
                 if job is not None and job.state == "running":
                     values = form_values(twopass, settings, approx, request.form)

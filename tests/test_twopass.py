@@ -468,6 +468,23 @@ def test_run_output_directory_gets_generated_filename(make_twopass, passes, tmp_
     assert output.name.startswith("small_")
 
 
+def test_run_refuses_to_write_over_the_input(make_twopass, passes, tmp_path):
+    clip, same_file = tmp_path / "clip.mp4", tmp_path / "other-name.mp4"
+    clip.write_bytes(b"video bytes")
+    same_file.hardlink_to(clip)  # two names for one file, like CLIP.mp4 and clip.mp4 on Windows and macOS
+    with pytest.raises(ValueError, match="is the input video itself"):
+        make_twopass(clip).run(make_settings(output=same_file))
+    assert passes == []
+
+
+def test_loop_gives_up_when_nothing_fits(make_twopass, passes, monkeypatch):
+    # Every output is 10 MiB, so each retry asks for less until there's no bitrate left
+    monkeypatch.setattr(Path, "unlink", lambda *args, **kwargs: None)
+    with pytest.raises(ValueError, match="Couldn't get the output under 9 MiB"):
+        twopass_loop(make_twopass(), make_settings(target_filesize=9, no_audio=True))
+    assert len(passes) > 2
+
+
 # --- two-pass stats files (issue #89) ---
 
 

@@ -97,6 +97,28 @@ def test_twopass_loop_reuses_the_first_pass_on_retries(twopass, no_cleanup):
     assert not Path(folders.pop()).exists()  # and it's deleted when the loop ends
 
 
+def test_twopass_loop_keeps_lowering_a_tiny_target(twopass, no_cleanup):
+    twopass.run.side_effect = [result(0.06), result(0.05), result(0.03)]
+    mainmod.twopass_loop(twopass, EncodeSettings(target_filesize=0.04))
+    targets = [c.args[0].target_filesize for c in twopass.run.call_args_list]
+    assert targets[0] > targets[1] > targets[2]
+
+
+@pytest.mark.parametrize("error", [ValueError("no bitrate left"), RuntimeError("x264: bitrate is too low")])
+def test_twopass_loop_explains_a_retry_that_fails(twopass, no_cleanup, error):
+    twopass.run.side_effect = [result(0.06), error]
+    with pytest.raises(ValueError, match="Couldn't get the output under 0.04 MiB"):
+        mainmod.twopass_loop(twopass, EncodeSettings(target_filesize=0.04))
+    assert no_cleanup.call_count == 2  # the oversized output, then what the failed retry left
+
+
+@pytest.mark.parametrize("error", [ValueError("bad crop"), RuntimeError("ffmpeg failed")])
+def test_twopass_loop_leaves_a_first_attempts_error_alone(twopass, error):
+    twopass.run.side_effect = error
+    with pytest.raises(type(error), match=str(error)):
+        mainmod.twopass_loop(twopass, EncodeSettings(target_filesize=10))
+
+
 def test_success_message():
     message = mainmod.success_message(result(4.567))
     assert message == f"Your compressed video file (4.57MB) is located at {Path('output.mp4').resolve()}"
@@ -121,6 +143,7 @@ def test_main_cli_encodes_and_prints_result(run_main, twopass, capsys):
     out = capsys.readouterr().out
     assert "Your compressed video file (5MB)" in out
     assert "ffmpeg -i file.mp4 out.mp4" in out.splitlines()
+    assert mainmod.MOVED_URL in out
 
 
 def test_main_builds_settings_from_the_flags(run_main):
@@ -316,6 +339,7 @@ def test_index_page_renders(web):
     assert b"ffmpeg4discord v0.1.9" in response.data
     assert b'src="/video"' in response.data
     assert b"FFmpeg command" not in response.data  # nothing has been encoded yet
+    assert mainmod.MOVED_URL.encode() in response.data
 
 
 def test_index_page_has_the_browser_checks(web):
@@ -530,6 +554,34 @@ def test_encode_sizes_ffmpeg_cannot_use_fail_before_starting(web, form, message)
     assert response.status_code == 400
     assert message in response.data
     web.twopass_loop.assert_not_called()
+
+
+def test_encode_refuses_to_write_over_the_input(web, tmp_path):
+    response = web.client.post("/encode", data=encode_form(output="file.mp4"))
+    assert response.status_code == 400
+    assert b"is the input video itself" in response.data
+    assert (tmp_path / "file.mp4").read_bytes() == b"video bytes"
+    web.twopass_loop.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},  # another port on this computer
+        {"Origin": "https://evil.example"},
+        {"Origin": "null"},  # a page in a sandboxed frame
+    ],
+)
+def test_encode_refuses_other_websites(web, headers):
+    assert web.client.post("/encode", data=encode_form(), headers=headers).status_code == 403
+    web.twopass_loop.assert_not_called()
+
+
+@pytest.mark.parametrize("headers", [{"Sec-Fetch-Site": "same-origin"}, {"Origin": "http://localhost"}, {}])
+def test_encode_accepts_its_own_page(web, headers):
+    assert web.client.post("/encode", data=encode_form(), headers=headers).status_code == 303
+    web.twopass_loop.assert_called_once()
 
 
 def test_encode_value_error_during_the_encode_is_shown(web):
