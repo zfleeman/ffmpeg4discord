@@ -3,7 +3,7 @@ name: Pull Request Actions
 on:
   pull_request:
     branches:
-      - main
+      - python
 
 jobs:
   test:

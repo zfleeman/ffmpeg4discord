@@ -748,6 +748,12 @@ class TwoPass:
         self._check_video_size(settings)
         self._check_audio_tracks(settings)
         output_filename = self._output_filename(settings)
+        # Compare the files, not their names: on Windows and macOS, CLIP.mp4 and clip.mp4 are the same file
+        if os.path.exists(output_filename) and os.path.samefile(self.filename, output_filename):
+            raise ValueError(
+                "The output (Output Folder/File, or -o) is the input video itself. "
+                "Pick another name, so the original isn't lost."
+            )
         params = self._generate_params(settings, self._bitrate_targets(settings, end - start))
 
         # separate streams from ffinput
