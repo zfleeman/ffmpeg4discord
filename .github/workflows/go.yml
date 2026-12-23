@@ -60,7 +60,7 @@ jobs:
 
       - name: Check the winget files
         run: |
-          check() { pipx run check-jsonschema --schemafile "https://aka.ms/winget-manifest.$1.1.12.0.schema.json" "dist/winget/$2"; }
+          check() { pipx run check-jsonschema --schemafile "https://aka.ms/winget-manifest.$1.1.28.0.schema.json" "dist/winget/$2"; }
           check version zfleeman.ff4d.yaml
           check installer zfleeman.ff4d.installer.yaml
           check defaultLocale zfleeman.ff4d.locale.en-US.yaml
