@@ -128,7 +128,12 @@ var codecs = []codec{
 }
 
 // available reports whether this operating system can use the codec.
-func (c codec) available() bool { return c.os == "" || c.os == runtime.GOOS }
+func (c codec) available() bool {
+	if c.gpu == nvenc && runtime.GOOS == "darwin" {
+		return false // NVIDIA doesn't make drivers for current Macs
+	}
+	return c.os == "" || c.os == runtime.GOOS
+}
 
 // hardware reports whether the codec uses the GPU. Those ignore ffmpeg's two-pass stats, so they get a single pass.
 func (c codec) hardware() bool { return c.gpu != noGPU }
@@ -212,8 +217,9 @@ func (s settings) checkNumbers(v *video) error {
 	}
 	if s.targetMiB > v.sizeMiB {
 		problems = append(problems, fmt.Errorf("the target size (%.2f MiB) is larger than the video (%.2f MiB)\n"+
+			"Pick a smaller size with -s. Without it, the target is %d MiB.\n"+
 			"ff4d counts in MiB (1,048,576 bytes), and macOS Finder shows MB (1,000,000 bytes), so the numbers may differ",
-			s.targetMiB, v.sizeMiB))
+			s.targetMiB, v.sizeMiB, defaultTargetMiB))
 	}
 	if !(s.audioKbps >= 0) {
 		problems = append(problems, errors.New(

@@ -87,6 +87,8 @@ var shortNames = map[string]string{
 	"an": "no-audio", "o": "output", "v": "verbose", "p": "port",
 }
 
+const defaultTargetMiB = 20
+
 // defaultConfigPath is where ff4d looks for a config file when --config isn't used.
 func defaultConfigPath() string {
 	folder, err := os.UserConfigDir()
@@ -109,16 +111,17 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	fs.SetOutput(io.Discard) // main prints errors and help
 	fs.Usage = func() {}
 
-	fs.Float64Var(&o.targetMiB, "target-filesize", 20, "")
+	o.targetMiB, o.audioKbps = defaultTargetMiB, fallbackAudioKbps
+	fs.Func("target-filesize", "", setNumber(&o.targetMiB, "10"))
 	fs.BoolVar(&o.approx, "approx", false, "")
 	fs.StringVar(&o.codec, "codec", "x264", "")
-	fs.Float64Var(&o.audioKbps, "audio-br", fallbackAudioKbps, "")
+	fs.Func("audio-br", "", setNumber(&o.audioKbps, "96"))
 	fs.StringVar(&o.from, "from", "", "")
 	fs.StringVar(&o.to, "to", "", "")
 	fs.BoolVar(&o.filenameTimes, "filename-times", false, "")
 	fs.StringVar(&o.resolution, "resolution", "", "")
 	fs.StringVar(&o.crop, "crop", "", "")
-	fs.IntVar(&o.frameRate, "framerate", 0, "")
+	fs.Func("framerate", "", setWholeNumber(&o.frameRate, "30"))
 	fs.BoolVar(&o.noAudio, "no-audio", false, "")
 	fs.BoolVar(&o.mix, "amix", false, "")
 	fs.BoolVar(&o.mixNormalize, "amix-normalize", false, "")
@@ -130,7 +133,7 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	fs.BoolVar(&o.dryRun, "dry-run", false, "")
 	fs.BoolVar(&o.verbose, "verbose", false, "")
 	fs.BoolVar(&o.web, "web", false, "")
-	fs.IntVar(&o.port, "port", 0, "")
+	fs.Func("port", "", setWholeNumber(&o.port, "5333"))
 	fs.StringVar(&o.config, "config", "", "")
 	fs.BoolVar(&noConfig, "no-config", false, "")
 	fs.BoolVar(&o.version, "version", false, "")
@@ -139,7 +142,7 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 	}
 
 	if err := fs.Parse(args); err != nil {
-		return options{}, err
+		return options{}, explainNoFlag(fs, err)
 	}
 	if o.version {
 		return o, nil
@@ -171,6 +174,42 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 		o.mix = true
 	}
 	return o, nil
+}
+
+// setNumber returns a function that reads a flag's number into target. Go's own number flags only say "parse error".
+func setNumber(target *float64, example string) func(string) error {
+	return func(text string) error {
+		number, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return fmt.Errorf("use a number, e.g. %s", example)
+		}
+		*target = number
+		return nil
+	}
+}
+
+// setWholeNumber is setNumber for flags that can't have a decimal point.
+func setWholeNumber(target *int, example string) func(string) error {
+	return func(text string) error {
+		number, err := strconv.Atoi(text)
+		if err != nil {
+			return fmt.Errorf("use a whole number, e.g. %s", example)
+		}
+		*target = number
+		return nil
+	}
+}
+
+// explainNoFlag replaces the error for a flag like --no-amix, which the Python version had, with what to type now.
+func explainNoFlag(fs *flag.FlagSet, err error) error {
+	name, found := strings.CutPrefix(err.Error(), "flag provided but not defined: -no-")
+	if !found || fs.Lookup(name) == nil {
+		return err
+	}
+	if yesNo, ok := fs.Lookup(name).Value.(interface{ IsBoolFlag() bool }); !ok || !yesNo.IsBoolFlag() {
+		return err
+	}
+	return fmt.Errorf("--no-%s isn't a flag: use --%s=false", name, name)
 }
 
 // checkFileArgs makes sure what's left after the flags is exactly one file. Go stops reading flags at the first
