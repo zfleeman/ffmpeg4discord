@@ -325,7 +325,11 @@ func (p *plan) buildVideoFilter() (string, error) {
 			return "", errors.New(oddSizeMessage(p.codec.name, s))
 		}
 		// The video itself has an odd size, which isn't the user's mistake, so cut off the extra row or column
-		filters = append(filters, fmt.Sprintf("crop=%d:%d:0:0", width/2*2, height/2*2))
+		evenWidth, evenHeight := width/2*2, height/2*2
+		filters = append(filters, fmt.Sprintf("crop=%d:%d:0:0", evenWidth, evenHeight))
+		p.warn("%s needs an even width and height, so ff4d is trimming this %dx%d video to %dx%d. "+
+			"To scale it instead, use a resolution (-r) like %d.",
+			p.codec.name, width, height, evenWidth, evenHeight, evenHeight)
 	}
 
 	if v.hdr {

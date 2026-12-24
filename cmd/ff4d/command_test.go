@@ -267,6 +267,11 @@ func TestOddSizedVideo(t *testing.T) {
 		if p.videoFilter != test.want {
 			t.Errorf("%s at %q: got filter %q, want %q", test.codec, test.resolution, p.videoFilter, test.want)
 		}
+		// Trimming the picture without saying so would be a surprise
+		trimmed := strings.Contains(test.want, "crop")
+		if warned := strings.Contains(strings.Join(p.warnings, "\n"), "trimming this 1281x721 video to 1280x720"); warned != trimmed {
+			t.Errorf("%s at %q: got warnings %q, want one about trimming: %v", test.codec, test.resolution, p.warnings, trimmed)
+		}
 	}
 }
 
