@@ -29,7 +29,7 @@
                 <p>Your compressed video ({{printf "%.2f" .SizeMiB}} MiB) is at {{.Path}}</p>
                 <p class="mb-1">{{.CommandsTitle}}</p>
                 <pre class="bg-dark text-light p-3 rounded" style="white-space: pre-wrap; font-size: 0.8rem;"><code>{{.Commands}}</code></pre>
-                <span class="text-danger">The server is still running. Do not forget to terminate it.</span>
+                <span class="text-danger">ff4d is still running. When you're done, press Ctrl+C in its terminal window.</span>
             </div>
         </div>
         {{end}}
@@ -113,7 +113,7 @@
                     <div class="form-text">e.g. 1280x720, 720, or 50%</div>
                 </div>
                 <div class="col">
-                    <label for="target_filesize" class="form-label"><span id="targetApprox">{{if .Values.Approx}}Approximate{{else}}Target{{end}}</span> File Size (MB)</label>
+                    <label for="target_filesize" class="form-label"><span id="targetApprox">{{if .Values.Approx}}Approximate{{else}}Target{{end}}</span> File Size (MiB)</label>
                     <input class="form-control" name="target_filesize" id="target_filesize" type="number" min="0" step="any" value="{{.Values.Target}}" />
                     <div id="target_filesizeFeedback" class="invalid-feedback"></div>
                     <div id="bitrateEstimate" class="form-text"></div>

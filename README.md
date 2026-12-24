@@ -46,13 +46,13 @@ Use `ff4d` in your favorite terminal like this:
 ff4d [optional-flags] path-to-file.mp4
 ```
 
-This command tries to compress the whole video file down to an output file size of 10MB:
+This command tries to compress the whole video file down to an output file size of 10 MiB:
 
 ```
 ff4d -s 10 cool_clip.mp4
 ```
 
-This will trim a 20 second section out of `cool_clip.mp4` starting at 10 seconds in and ending at 30 seconds. The output will be less than 10MB. [More on the optional flags](#optional-flags).
+This will trim a 20 second section out of `cool_clip.mp4` starting at 10 seconds in and ending at 30 seconds. The output will be less than 10 MiB. [More on the optional flags](#optional-flags).
 
 ```
 ff4d -s 10 --from 00:00:10 --to 00:00:30 cool_clip.mp4
@@ -71,7 +71,7 @@ Flags go before the video. Run `ff4d -h` to see this list in your terminal.
 | `-o`<br>`--output` | current working directory | `-o "C:/Users/zflee/A Folder"`<br>`-o "C:/Users/zflee/Desktop/A Folder/filename.mp4"` | Output directory **or** full output filename. If you provide a directory, `ff4d` will generate a timestamped filename. If you provide a filename, `ff4d` will use it (and will correct the extension if it doesn’t match the selected codec). |
 | `-s`<br>`--target-filesize` | 20 | `-s 50` | Target output file size in MiB. The encoder will iterate until it gets under this size (unless `--approx` is used). |
 | `-a`<br>`--audio-br` | 96 | `-a 128` | Audio bitrate in kbps. Lowering this allows a slightly higher video bitrate for the same target file size. |
-| `-c`<br>`--codec` | x264 | `-c hevc_nvenc` | Video "codec profile". These aren't 1:1 titles with the FFmpeg codec choices, because modern codecs require more tweaking for encoding performance, so I've setup a profile for `vp9` and `av1` speed. Options are ordered from "most compatible" to "least compatible": `x264`, `h264_nvenc`, `h264_amf`, `h264_vaapi`, `h264_videotoolbox`, `x265`, `hevc_nvenc`, `hevc_amf`, `hevc_videotoolbox`, `vp9`, `av1`, `av1_nvenc`, `av1_amf`, `av1_vaapi`. The AMF codecs are only offered on Windows, VA-API on Linux, and VideoToolbox on macOS. See [Notes on Codec Selection](#notes-on-codec-selection) for more information. |
+| `-c`<br>`--codec` | x264 | `-c hevc_nvenc` | Video "codec profile". These aren't 1:1 titles with the FFmpeg codec choices, because modern codecs require more tweaking for encoding performance, so I've setup a profile for `vp9` and `av1` speed. Options are ordered from "most compatible" to "least compatible": `x264`, `h264_nvenc`, `h264_amf`, `h264_vaapi`, `h264_videotoolbox`, `x265`, `hevc_nvenc`, `hevc_amf`, `hevc_videotoolbox`, `vp9`, `av1`, `av1_nvenc`, `av1_amf`, `av1_vaapi`. The AMF codecs are only offered on Windows, VA-API on Linux, and VideoToolbox on macOS. NVENC is offered on Windows and Linux. See [Notes on Codec Selection](#notes-on-codec-selection) for more information. |
 | `-r`<br>`--resolution` | off | `-r 1280x720`<br>`-r 720`<br>`-r 50%` | Scale the output video. Give `WIDTHxHEIGHT`, just a height (`720`), or a percentage of the height (`50%`). A height or percentage keeps the aspect ratio and picks the width for you. With `--crop`, both apply to the cropped area. |
 | `-x`<br>`--crop` | No default | `-x 440x0x2560x1440` | Crop the input before encoding. The format is four numbers joined by `x`: the left offset, top offset, width, and height of the area to keep, in pixels. The crop runs before `--resolution`. See the [Detailed Example](#detailed-example). |
 | `-f`<br>`--framerate` | off | `-f 30` | Output frame rate (FPS). If you specify a value higher than the input video’s FPS, the original FPS will be kept. |
@@ -161,7 +161,7 @@ This example takes a 3440x1440 ultrawide recording and turns it into a normal 16
 - **Trim:** It keeps 00:00:50 to 00:01:45, read from the [file name](#file-name-formatting) because of `--filename-times`.
 - **Crop (`-x`):** It keeps a 2560x1440 area from the middle of the frame. 2560x1440 is the widest 16:9 area that fits in 1440 pixels of height. To center it, the left offset is the leftover width split in half: (3440 − 2560) / 2 = 440. The top offset is 0 because the crop uses the full height.
 - **Scale (`-r`):** It shrinks the cropped 2560x1440 area to 1920x1080. Both are 16:9, so nothing gets stretched. `-r 1080` or `-r 75%` would do the same job, since both keep the crop's aspect ratio.
-- **Size and audio:** The output will be 50MB (`-s`) with 48k audio (`-a`), which will probably sound terrible. The file is saved in `D:/shadowplay/` (`-o`).
+- **Size and audio:** The output will be under 50 MiB (`-s`) with 48k audio (`-a`), which will probably sound terrible. The file is saved in `D:/shadowplay/` (`-o`).
 
 ![A 3440x1440 frame with a centered 2560x1440 crop and 440 pixels cut off each side, scaled down to 1920x1080](https://raw.githubusercontent.com/zfleeman/ffmpeg4discord/main/docs/crop-example.svg)
 
@@ -244,7 +244,7 @@ When an output lands over the target, `ff4d` encodes again at a lower bitrate. S
   [FFmpeg trac link](https://trac.ffmpeg.org/wiki/Encode/VP9)
 
 - **`av1` (AV1, CPU, `.mp4`/`.webm`/`.mkv`/others)**
-  AV1 can offer around 30% better compression than VP9 and roughly 50% better than H.264 at comparable quality. However, playback support is still maturing: recent browsers and newer devices increasingly support AV1, but compatibility with older hardware, embedded players, and some software remains limited. Encoding is typically slower than the other options. I have had issues with using this codec to create shorter clips (< 15 seconds).
+  AV1 can offer around 30% better compression than VP9 and roughly 50% better than H.264 at comparable quality. However, playback support is still maturing: recent browsers and newer devices increasingly support AV1, but compatibility with older hardware, embedded players, and some software remains limited. Encoding is typically slower than the other options. I have had issues with using this codec to create shorter clips (< 15 seconds). It needs an ffmpeg built with `libaom`. Homebrew's ffmpeg doesn't have it, so this codec fails there with `Unknown encoder 'libaom-av1'`.
   [FFmpeg trac link](https://trac.ffmpeg.org/wiki/Encode/AV1)
 
 - **`av1_nvenc` (AV1, NVENC GPU)**

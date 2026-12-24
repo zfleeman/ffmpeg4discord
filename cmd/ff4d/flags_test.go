@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -71,7 +72,11 @@ func TestBadCommandLines(t *testing.T) {
 		"clip.mp4 -s 10 -an":                    "ff4d -s 10 -an clip.mp4",
 		"-c vp9 clip.mp4 -s 10":                 "ff4d -c vp9 -s 10 clip.mp4",
 		"my clip.mp4":                           "put quotes around it",
-		"-s ten clip.mp4":                       "-s",
+		"-s 10MB clip.mp4":                      "for flag -s: use a number, e.g. 10",
+		"-a loud clip.mp4":                      "for flag -a: use a number, e.g. 96",
+		"-f 29.97 clip.mp4":                     "for flag -f: use a whole number, e.g. 30",
+		"--no-amix clip.mp4":                    "use --amix=false",
+		"--no-codec clip.mp4":                   "not defined: -no-codec",
 		"--sise 10 clip.mp4":                    "-sise",
 		"--astreams 0,-1 clip.mp4":              "starting at 0",
 		"-c mpeg2 clip.mp4":                     "isn't available on this computer",
@@ -165,7 +170,7 @@ func TestBadConfigFiles(t *testing.T) {
 		`{"zzz": 1}`:                  `unknown setting "zzz"`,
 		`{"s": 10}`:                   `unknown setting "s"`,
 		`{"config": "other.json"}`:    `unknown setting "config"`,
-		`{"target_filesize": "ten"}`:  `target_filesize can't be "ten"`,
+		`{"target_filesize": "ten"}`:  `target_filesize can't be "ten": use a number`,
 		`{"amix": "yes"}`:             `amix can't be "yes"`,
 		`{"codec": "mpeg2"}`:          `"mpeg2" isn't available`,
 		`{"target_filesize": 10,}`:    "isn't valid JSON",
@@ -191,5 +196,12 @@ func TestBadConfigFiles(t *testing.T) {
 	}
 	if _, err := parseFlags([]string{"--config", "missing.json", "clip.mp4"}, ""); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("missing config file: got %v", err)
+	}
+}
+
+func TestMacsDoNotOfferNVENC(t *testing.T) {
+	offered := slices.Contains(availableCodecs(), "h264_nvenc")
+	if offered != (runtime.GOOS != "darwin") {
+		t.Errorf("h264_nvenc offered on %s: %v", runtime.GOOS, offered)
 	}
 }
