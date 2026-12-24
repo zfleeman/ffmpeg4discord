@@ -320,9 +320,12 @@ func (p *plan) buildVideoFilter() (string, error) {
 		return "", errors.Join(problems...)
 	}
 
-	// Without a crop or resolution, the size is the video's own, which its encoder already accepted.
-	if len(filters) > 0 && p.codec.evenSize && (width%2 != 0 || height%2 != 0) {
-		return "", errors.New(oddSizeMessage(p.codec.name, s))
+	if p.codec.evenSize && (width%2 != 0 || height%2 != 0) {
+		if len(filters) > 0 {
+			return "", errors.New(oddSizeMessage(p.codec.name, s))
+		}
+		// The video itself has an odd size, which isn't the user's mistake, so cut off the extra row or column
+		filters = append(filters, fmt.Sprintf("crop=%d:%d:0:0", width/2*2, height/2*2))
 	}
 
 	if v.hdr {
@@ -399,6 +402,9 @@ func (p *plan) chooseOutput() error {
 		return nil
 	}
 
+	if endsInSlash(p.settings.output) {
+		return fmt.Errorf("the output folder (-o) %s doesn't exist", output)
+	}
 	if info, err := os.Stat(filepath.Dir(output)); err != nil || !info.IsDir() {
 		return fmt.Errorf("the output folder (-o) %s doesn't exist", filepath.Dir(output))
 	}
@@ -414,6 +420,11 @@ func (p *plan) chooseOutput() error {
 	}
 	p.output = output
 	return nil
+}
+
+// endsInSlash reports whether a path is written like a folder, e.g. "clips/". filepath.Abs removes that slash.
+func endsInSlash(path string) bool {
+	return path != "" && os.IsPathSeparator(path[len(path)-1])
 }
 
 // passes returns the ffmpeg arguments for each run. Retries call it again with a lower targetMiB.
@@ -455,7 +466,7 @@ func (p *plan) passes(targetMiB float64, statsFolder string) ([]pass, error) {
 		shared = append(shared, "-vsync", "cfr")
 	}
 
-	videoMap := []string{"-map", "0:v"}
+	videoMap := []string{"-map", "0:v:0"} // only the first one, because cover art counts as a video stream too
 	if p.videoFilter != "" {
 		videoMap = []string{"-map", "[v]"}
 	}

@@ -160,8 +160,8 @@
     "configuration": "--enable-gpl --enable-libx264",
     "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "framerate": 30},
     "commands": [
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "-r", "30", "pipe:"],
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "-r", "30", "small.mp4"]
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "-r", "30", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "-r", "30", "small.mp4"]
     ]
   },
   "same frame rate": {
@@ -171,8 +171,8 @@
     "configuration": "--enable-gpl --enable-libx264",
     "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "framerate": 60},
     "commands": [
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
     ]
   },
   "higher frame rate is ignored": {
@@ -182,8 +182,8 @@
     "configuration": "--enable-gpl --enable-libx264",
     "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "framerate": 120},
     "commands": [
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "small.mp4"]
     ]
   },
   "fractional source frame rate": {
@@ -193,8 +193,8 @@
     "configuration": "--enable-gpl --enable-libx264",
     "settings": {"target_filesize": 10, "audio_br": 96, "start": "00:00:10", "end": "00:00:30", "output": "small.mp4", "framerate": 29},
     "commands": [
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "-r", "29", "pipe:"],
-      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "-r", "29", "small.mp4"]
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-f", "null", "-b:v", "4000000", "-bufsize", "8000000", "-c:v", "libx264", "-fps_mode", "cfr", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-pass", "1", "-pix_fmt", "yuv420p", "-r", "29", "pipe:"],
+      ["ffmpeg", "-ss", "00:00:10", "-to", "00:00:30", "-i", "clip.mp4", "-map", "0:v:0", "-map", "0:a:0", "-ac", "2", "-b:a", "96000", "-b:v", "4000000", "-bufsize", "8000000", "-c:a", "aac", "-c:v", "libx264", "-fps_mode", "cfr", "-map_chapters", "-1", "-maxrate", "5800000.0", "-minrate", "2000000.0", "-movflags", "+faststart", "-pass", "2", "-pix_fmt", "yuv420p", "-r", "29", "small.mp4"]
     ]
   }
 }

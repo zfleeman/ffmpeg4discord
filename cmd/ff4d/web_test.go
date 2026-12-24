@@ -124,6 +124,24 @@ func TestPageShowsTheFlags(t *testing.T) {
 	}
 }
 
+func TestFormFromUnusualFlags(t *testing.T) {
+	videos, _ := loadBaseline(t)
+	v, err := parseProbe("clip.mp4", videos["game clip, no audio"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	values, err := formFromSettings(v, settings{targetMiB: 10, codec: "x264", output: "clips/"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values.AudioKbps != "" {
+		t.Errorf("got audio bitrate %q, want it blank for a video without audio", values.AudioKbps)
+	}
+	if !endsInSlash(values.Output) {
+		t.Errorf("got output %q, want it to keep the slash", values.Output)
+	}
+}
+
 func TestStreamDetailsKeepTheirOrder(t *testing.T) {
 	page, _ := startWeb(t, "OBS recording, 3 audio tracks", settings{}).get("/")
 	// Alphabetical order would put height before index

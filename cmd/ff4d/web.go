@@ -285,13 +285,18 @@ func formFromSettings(v *video, s settings, approx bool) (formValues, error) {
 	if err != nil {
 		return formValues{}, err
 	}
+	if endsInSlash(s.output) && !endsInSlash(output) {
+		output += string(filepath.Separator) // keep the slash, so newPlan can tell that it's meant to be a folder
+	}
 	values := formValues{
 		Start: numberText(clip.start.Seconds()), End: numberText(clip.end.Seconds()), Target: numberText(s.targetMiB),
 		Resolution: s.resolution, Crop: s.crop, Output: output, Codec: s.codec,
 		AudioKbps: numberText(s.audioKbps), Approx: approx, Audio: !s.noAudio, Verbose: s.verbose, MixMode: "off",
 		Tracks: map[int]bool{},
 	}
-	if s.audioKbps == 0 {
+	if s.audioKbps == 0 && len(v.audio) == 0 {
+		values.AudioKbps = "" // the form doesn't accept 0
+	} else if s.audioKbps == 0 {
 		values.AudioKbps = numberText(v.sourceAudioKbps())
 	}
 	if s.frameRate > 0 {

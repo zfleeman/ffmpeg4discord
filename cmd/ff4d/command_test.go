@@ -241,6 +241,35 @@ func TestOutputFolderGetsAGeneratedName(t *testing.T) {
 	}
 }
 
+func TestOutputFolderHasToExist(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "clips") + "/"
+	_, err := newPlan(gameClip(t), settings{targetMiB: 10, codec: "x264", output: missing})
+	if err == nil || !strings.Contains(err.Error(), "doesn't exist") {
+		t.Errorf("%s: got error %v, want it to say the folder doesn't exist", missing, err)
+	}
+}
+
+func TestOddSizedVideo(t *testing.T) {
+	for _, test := range []struct {
+		codec, resolution, want string
+	}{
+		{"x264", "", "[0:v]crop=1280:720:0:0[v]"},
+		{"x265", "", "[0:v]crop=1280:720:0:0[v]"},
+		{"x264", "480", "[0:v]scale=-2:480[v]"},
+		{"vp9", "", ""}, // VP9 can encode odd sizes
+	} {
+		v := gameClip(t)
+		v.width, v.height = 1281, 721
+		p, err := newPlan(v, settings{targetMiB: 10, codec: test.codec, resolution: test.resolution, output: "small"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.videoFilter != test.want {
+			t.Errorf("%s at %q: got filter %q, want %q", test.codec, test.resolution, p.videoFilter, test.want)
+		}
+	}
+}
+
 func TestNewPlanListsEveryProblem(t *testing.T) {
 	good := settings{targetMiB: 10, audioKbps: 96, codec: "x264", output: "small.mp4"}
 	for _, test := range []struct {
