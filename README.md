@@ -1,7 +1,7 @@
 # ffmpeg4discord (`ff4d`) -- Target File Size Video Compression for Discord with FFmpeg
 [![Latest release](https://img.shields.io/github/v/release/zfleeman/ffmpeg4discord)](https://github.com/zfleeman/ffmpeg4discord/releases/latest)
 
-`ff4d` is a command-line tool that compresses video files to fit under a specified file size, making them easy to share on Discord and other platforms with file size limits. It is especially useful for quickly preparing large video clips (such as NVIDIA ShadowPlay recordings) for upload, without needing a visual editor.
+`ff4d` is a free video compressor for Discord that runs on your own computer. It shrinks a video to fit under Discord's 20 MB upload limit, or any other file size you choose. It is especially useful for quickly preparing large game clips (such as NVIDIA ShadowPlay or OBS recordings) for upload, without needing a visual editor.
 
 It runs FFmpeg for you, including the 2-pass encoding workflow, and has options for cropping, scaling, trimming, and mixing audio tracks. If you'd rather click than type, it has a [web UI](#web-ui) too.
 
