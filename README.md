@@ -1,7 +1,7 @@
 # ffmpeg4discord (`ff4d`) -- Target File Size Video Compression for Discord with FFmpeg
 [![Latest release](https://img.shields.io/github/v/release/zfleeman/ffmpeg4discord)](https://github.com/zfleeman/ffmpeg4discord/releases/latest)
 
-`ff4d` is a command-line tool that compresses video files to fit under a specified file size, making them easy to share on Discord and other platforms with file size limits. It is especially useful for quickly preparing large video clips (such as NVIDIA ShadowPlay recordings) for upload, without needing a visual editor.
+`ff4d` is a free video compressor for Discord that runs on your own computer. It shrinks a video to fit under Discord's 20 MB upload limit, or any other file size you choose. It is especially useful for quickly preparing large game clips (such as NVIDIA ShadowPlay or OBS recordings) for upload, without needing a visual editor.
 
 It runs FFmpeg for you, including the 2-pass encoding workflow, and has options for cropping, scaling, trimming, and mixing audio tracks. If you'd rather click than type, it has a [web UI](#web-ui) too.
 
@@ -32,7 +32,7 @@ You can also download `ff4d` from the [releases page](https://github.com/zfleema
 `ff4d` used to be a Python package. It's now a single program that doesn't need Python, and a few things changed:
 
 - **Uninstall the old one first** with `pip uninstall ffmpeg4discord`, or `uv tool uninstall ffmpeg4discord` if you installed it with uv. Both versions are named `ff4d`, so your terminal might keep running the old one. If `ff4d --version` still shows an old version, run `where.exe ff4d` on Windows or `which -a ff4d` on macOS and Linux to find the other copies.
-- **Flags go before the video:** `ff4d -s 10 clip.mp4`, not `ff4d clip.mp4 -s 10`. If you forget, `ff4d` shows you the right order.
+- **Flags go before the video:** `ff4d -s 20 clip.mp4`, not `ff4d clip.mp4 -s 20`. If you forget, `ff4d` shows you the right order.
 - **Turn off a yes/no flag with `=false`:** `--amix=false`, not `--no-amix`.
 - **The default config file has a new name and location.** See [JSON Configuration](#json-configuration).
 
@@ -46,16 +46,16 @@ Use `ff4d` in your favorite terminal like this:
 ff4d [optional-flags] path-to-file.mp4
 ```
 
-This command tries to compress the whole video file down to an output file size of 10 MiB:
+This command tries to compress the whole video file down to an output file size of 20 MiB:
 
 ```
-ff4d -s 10 cool_clip.mp4
+ff4d -s 20 cool_clip.mp4
 ```
 
-This will trim a 20 second section out of `cool_clip.mp4` starting at 10 seconds in and ending at 30 seconds. The output will be less than 10 MiB. [More on the optional flags](#optional-flags).
+This will trim a 20 second section out of `cool_clip.mp4` starting at 10 seconds in and ending at 30 seconds. The output will be less than 20 MiB. [More on the optional flags](#optional-flags).
 
 ```
-ff4d -s 10 --from 00:00:10 --to 00:00:30 cool_clip.mp4
+ff4d -s 20 --from 00:00:10 --to 00:00:30 cool_clip.mp4
 ```
 
 I've had a good time using this command with a Batch file on Windows. Refer to the [Sample Batch File](#sample-batch-file) section for more information.
@@ -270,7 +270,7 @@ The `ffmpeg` that winget installs includes `zscale`, and so do most other Window
 You need [Go](https://go.dev/dl/) and FFmpeg. All of the code is in `cmd/ff4d`.
 
 ```
-go run ./cmd/ff4d -s 10 --from 0:05 --to 0:15 clip.mp4    # try a change
+go run ./cmd/ff4d -s 20 --from 0:05 --to 0:15 clip.mp4    # try a change
 go test ./...                                             # run the tests, including a few short encodes
 go test -short ./...                                      # skip the encodes
 gofmt -l . && go vet ./...                                # check the style and common mistakes
