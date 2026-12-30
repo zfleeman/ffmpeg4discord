@@ -149,16 +149,16 @@
   .use dd code { font-size: clamp(0.95rem, 1.5vw, 1.2rem); }
 
   /* Pick a clip length and see what it does to the picture */
-  .length h2 { max-width: 14ch; margin-bottom: 1.5rem; color: var(--lime); }
+  .length h2 { max-width: 14ch; margin-bottom: 1.5rem; line-height: 1.12; color: var(--lime); }
   .picker { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(1.5rem, 3vw, 3rem); margin-top: clamp(2rem, 4vw, 3rem); }
   .looks { position: relative; min-height: 20rem; overflow: hidden; background: #2a2421; }
   .looks img { object-position: 42% 50%; visibility: hidden; }
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   legend { padding: 0 0 0.75rem; color: #c9c2bd; }
-  .picker label { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; align-items: baseline; padding: 0.85rem 1.1rem; background: #2a2421; cursor: pointer; }
+  .picker label { container-type: inline-size; display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; align-items: baseline; padding: 0.85rem 1.1rem; background: #2a2421; cursor: pointer; }
   .picker label + label { margin-top: 0.4rem; }
   .picker label:hover { background: #40372f; }
-  .picker label b { font: 900 clamp(1.6rem, 2.7vw, 2.4rem)/1 Anybody, system-ui, sans-serif; white-space: nowrap; }
+  .picker label b { font: 900 min(2.4rem, 6.6cqi)/1.1 Anybody, system-ui, sans-serif; white-space: nowrap; }
   .picker label span { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .picker label small { grid-column: 1 / -1; font-size: 1rem; }
   .picker input { position: absolute; opacity: 0; }
@@ -188,7 +188,6 @@
     .compare img { object-position: 42% 50%; }
     .systems > div:first-child { padding-bottom: 2.5rem; }
     .looks { min-height: 0; aspect-ratio: 4 / 3; }
-    .picker label b { font-size: 1.35rem; }
     .use dl > div { margin-bottom: 2.25rem; }
   }
   @media (prefers-reduced-motion: reduce) {
