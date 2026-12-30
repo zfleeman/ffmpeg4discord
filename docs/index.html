@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free Discord Video Compressor for ShadowPlay and OBS Clips | ff4d</title>
+<meta name="description" content="Shrink game clips to fit Discord's 20 MB upload limit. ff4d is free, runs on your own computer, and never uploads your video. Windows, macOS, and Linux.">
+<link rel="canonical" href="https://zfleeman.github.io/ffmpeg4discord/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23dcea4a' d='M0 0h16v16H0z'/><path fill='%23ff5a84' d='M0 0h9L6 6 0 8z'/><path fill='%2316b8a3' d='M16 7v9H8l3-6z'/><path fill='%2315110f' d='M3 6h10v4H3z'/></svg>">
+<link rel="preload" href="font/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Free Discord video compressor for ShadowPlay and OBS clips">
+<meta property="og:description" content="Shrink game clips to fit Discord's 20 MB upload limit, on your own computer.">
+<meta property="og:url" content="https://zfleeman.github.io/ffmpeg4discord/">
+<meta property="og:image" content="https://zfleeman.github.io/ffmpeg4discord/social.jpg">
+<meta property="og:image:alt" content="Free Discord video compressor for ShadowPlay and OBS clips, in heavy black letters on bright camo">
+<meta name="twitter:card" content="summary_large_image">
+<!-- Tells search engines that this page is about a free program -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "ff4d",
+  "alternateName": "ffmpeg4discord",
+  "description": "A free video compressor that fits game clips under Discord's 20 MB upload limit.",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "url": "https://zfleeman.github.io/ffmpeg4discord/",
+  "downloadUrl": "https://github.com/zfleeman/ffmpeg4discord/releases/latest",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<style>
+  @font-face {
+    font-family: Anybody;
+    src: url(font/anybody.woff2) format("woff2");
+    font-weight: 100 900;
+    font-stretch: 50% 150%;
+    font-display: swap;
+  }
+  /* The colors come from the gun in the game clip */
+  :root {
+    --lime: #dcea4a;
+    --pink: #ff5a84;
+    --teal: #16b8a3;
+    --ink: #15110f;
+    --edge: clamp(1.1rem, 4.5vw, 4rem);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ink); color: var(--ink); font: 500 1.0625rem/1.6 system-ui, sans-serif; }
+  section, footer { position: relative; padding: clamp(3.5rem, 8vw, 7rem) var(--edge); }
+  h1, h2, h3, .display { margin: 0; font-family: Anybody, system-ui, sans-serif; font-weight: 900; line-height: 1; }
+  h2 { font-size: clamp(2.5rem, 6.4vw, 5.5rem); font-stretch: 72%; line-height: 1.03; letter-spacing: -0.01em; text-wrap: balance; }
+  h3 { font-size: 1.375rem; font-stretch: 85%; line-height: 1.15; }
+  p { max-width: 60ch; margin: 0 0 1rem; }
+  a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
+  a:hover { text-decoration-thickness: 4px; }
+  :focus-visible { outline: 4px solid currentColor; outline-offset: 4px; }
+  code { font: 600 0.95em/1.5 ui-monospace, Consolas, monospace; }
+  :not(pre) > code { white-space: nowrap; }
+  .dark { background: var(--ink); color: #fff; }
+
+  /* Sections that start with a jagged edge, like the camo */
+  .jagged {
+    z-index: 1;
+    margin-top: -3.5rem;
+    padding-top: clamp(6.5rem, 11vw, 10rem);
+    clip-path: polygon(0 3.5rem, 17% 1.1rem, 24% 2.6rem, 46% 0, 53% 2.2rem, 78% 0.7rem, 86% 3rem, 100% 1.4rem, 100% 100%, 0 100%);
+  }
+
+  /* Top of the page */
+  .hero { display: flow-root; z-index: 1; overflow-x: clip; padding-top: 0; padding-bottom: 0; background: var(--lime); }
+  .camo { position: absolute; inset: 0; width: 100%; height: calc(100% + 1px); }
+  .hero > :not(.camo) { position: relative; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 0; font-weight: 700; }
+  header .display { font-size: 1.6rem; font-stretch: 150%; }
+
+  /* Each line has more letters than the one above it, squeezed into the same width */
+  .squeeze { container-type: inline-size; margin: clamp(1rem, 3vw, 2.5rem) 0 clamp(1.5rem, 3vw, 2.5rem); }
+  h1 { font-size: calc(100cqw / 9.1); line-height: 0.9; letter-spacing: -0.01em; }
+  h1 span { display: block; width: max-content; white-space: nowrap; animation: squeeze 1s cubic-bezier(0.7, 0, 0.15, 1) 0.25s backwards; }
+  h1 span:nth-child(1) { font-stretch: 120.5%; }
+  h1 span:nth-child(2) { font-stretch: 83%; }
+  h1 span:nth-child(3) { font-stretch: 53.9%; font-weight: 780; letter-spacing: 0.012em; }
+  @keyframes squeeze { from { font-stretch: 150%; } }
+
+  .intro { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.5rem clamp(2rem, 6vw, 6rem); align-items: start; margin-bottom: clamp(2rem, 4vw, 3.5rem); }
+  .intro p { margin: 0; }
+  .lead { font-size: clamp(1.2rem, 1.9vw, 1.6rem); font-weight: 650; line-height: 1.35; }
+  .button { display: inline-block; margin-top: 1.1rem; padding: 0.85rem 1.5rem; background: var(--ink); color: var(--lime); font: 900 1.25rem/1 Anybody, system-ui, sans-serif; text-decoration: none; transition: font-stretch 0.25s; }
+  .button:hover { font-stretch: 135%; }
+
+  /* Drag to compare. The range input on top does the work, so it also works with a keyboard. */
+  .compare { --cut: 50%; position: relative; aspect-ratio: 2 / 1; margin-bottom: -6rem; overflow: hidden; background: var(--ink); }
+  .compare img, .looks img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .compare .after { clip-path: inset(0 0 0 var(--cut)); }
+  .compare input { position: absolute; inset: 0 -1.5rem; width: calc(100% + 3rem); height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+  .compare input::-webkit-slider-thumb { width: 3rem; height: 100vh; }
+  .compare input::-moz-range-thumb { width: 3rem; height: 100vh; }
+  .handle { position: absolute; top: 0; bottom: 0; left: var(--cut); width: 6px; margin-left: -3px; background: #fff; pointer-events: none; }
+  .handle::after { content: "\2039\00a0\203a"; position: absolute; top: 50%; left: 50%; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: #fff; color: var(--ink); font: 700 2rem/3.1rem system-ui, sans-serif; text-align: center; transform: translate(-50%, -50%); }
+  .compare:has(:focus-visible) .handle, .compare:has(:focus-visible) .handle::after { background: var(--lime); }
+  .tag { position: absolute; top: 0; padding: 0.7rem 1rem 0.6rem; font-weight: 700; line-height: 1.2; pointer-events: none; }
+  .tag b { display: block; font: 900 clamp(1.4rem, 3.4vw, 2.75rem)/1 Anybody, system-ui, sans-serif; }
+  .tag.big { left: 0; background: var(--pink); }
+  .tag.big b { font-stretch: 150%; }
+  .tag.small { right: 0; background: var(--lime); }
+  .tag.small b { font-stretch: 62%; font-weight: 800; letter-spacing: 0.02em; }
+
+  /* The two file sizes, drawn to scale across the whole window */
+  .scale { padding: 9rem 0 7.5rem; }
+  .scale p { max-width: none; margin: 0; }
+  .bar { height: clamp(3.5rem, 8vw, 6.5rem); margin-top: 0.75rem; }
+  .bar.big { margin-bottom: 1.75rem; background: var(--pink); }
+  .bar.small { width: 10.9%; background: var(--lime); } /* 19.8 is 10.9% of 182 */
+  .scale p { padding: 0 var(--edge); }
+  .scale strong { display: block; margin-top: 0.3rem; font: 900 clamp(2rem, 5vw, 4rem)/1 Anybody, system-ui, sans-serif; }
+  .scale .note { margin-top: 1.5rem; color: #c9c2bd; }
+
+  /* The web page demo */
+  .demo { display: grid; grid-template-columns: 1fr 1.9fr; gap: clamp(1.5rem, 4vw, 4rem); align-items: center; background: var(--teal); }
+  .demo h2 { font-size: clamp(2.25rem, 5vw, 4.5rem); }
+  video { display: block; width: 100%; height: auto; background: #000; }
+
+  /* Install */
+  .install-top { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem var(--edge); align-items: end; }
+  .install-top h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
+  .install-top p:last-child { margin: 0; color: #c9c2bd; }
+  .systems { display: grid; grid-template-columns: 1fr 1fr; }
+  .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge) clamp(6rem, 9vw, 8rem); }
+  .systems > div:first-child { background: var(--pink); }
+  .systems > div:last-child { background: var(--lime); }
+  .systems h3 { margin-bottom: 0.75rem; font-size: clamp(1.75rem, 3.4vw, 3rem); }
+
+  .command { display: flex; background: var(--ink); color: #fff; }
+  .command pre { flex: 1; min-width: 0; margin: 0; padding: 1.1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .command button { flex: none; width: 5.75rem; border: 0; background: #3a322e; color: #fff; font: 800 1rem/1 Anybody, system-ui, sans-serif; cursor: pointer; }
+  .command button:hover { background: #fff; color: var(--ink); }
+  .command button:focus-visible { outline-color: var(--lime); outline-offset: -4px; }
+
+  /* Example commands */
+  .use { background: #fff; }
+  .use dl { margin: clamp(2rem, 5vw, 4rem) 0 2.5rem; }
+  .use dl > div { display: grid; grid-template-columns: 1fr 1.25fr; gap: 0.75rem 2rem; align-items: center; margin-bottom: 1.5rem; }
+  .use dt { font: 900 clamp(1.4rem, 2.6vw, 2.25rem)/1.05 Anybody, system-ui, sans-serif; font-stretch: 78%; }
+  .use dd { margin: 0; }
+  .use dd code { font-size: clamp(0.95rem, 1.5vw, 1.2rem); }
+
+  /* Pick a clip length and see what it does to the picture */
+  .length h2 { max-width: 14ch; margin-bottom: 1.5rem; line-height: 1.12; color: var(--lime); }
+  .picker { display: grid; grid-template-columns: 1.15fr 1fr; gap: clamp(1.5rem, 3vw, 3rem); margin-top: clamp(2rem, 4vw, 3rem); }
+  .looks { position: relative; min-height: 20rem; overflow: hidden; background: #2a2421; }
+  .looks img { object-position: 42% 50%; visibility: hidden; }
+  fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  legend { padding: 0 0 0.75rem; color: #c9c2bd; }
+  .picker label { container-type: inline-size; display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; align-items: baseline; padding: 0.85rem 1.1rem; background: #2a2421; cursor: pointer; }
+  .picker label + label { margin-top: 0.4rem; }
+  .picker label:hover { background: #40372f; }
+  .picker label b { font: 900 min(2.4rem, 6.6cqi)/1.1 Anybody, system-ui, sans-serif; white-space: nowrap; }
+  .picker label span { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .picker label small { grid-column: 1 / -1; font-size: 1rem; }
+  .picker input { position: absolute; opacity: 0; }
+  .picker label:has(:checked) { background: var(--lime); color: var(--ink); }
+  .picker label:has(:focus-visible) { outline: 4px solid #fff; outline-offset: 2px; }
+  .picker:has([value="15s"]:checked) [src*="15s"],
+  .picker:has([value="30s"]:checked) [src*="30s"],
+  .picker:has([value="1min"]:checked) [src*="1min"],
+  .picker:has([value="2min"]:checked) [src*="2min"],
+  .picker:has([value="5min"]:checked) [src*="5min"] { visibility: visible; }
+  .length .note { margin: 1.5rem 0 3rem; color: #c9c2bd; }
+
+  /* Questions */
+  .questions { background: #fff; }
+  .answers { columns: 2; column-gap: clamp(2rem, 6vw, 6rem); margin-top: clamp(2rem, 5vw, 4rem); }
+  .answers div { break-inside: avoid; padding-bottom: 2rem; }
+  .answers h3 { margin-bottom: 0.5rem; font-size: 1.6rem; font-stretch: 78%; }
+  .answers p { margin: 0; }
+
+  footer { overflow: hidden; padding-bottom: 0; background: var(--pink); }
+  footer .display { margin: clamp(2.5rem, 6vw, 5rem) 0 -0.06em; font-size: 25vw; font-stretch: 150%; line-height: 0.8; white-space: nowrap; }
+
+  @media (max-width: 52rem) {
+    .intro, .demo, .install-top, .systems, .use dl > div, .picker { grid-template-columns: 1fr; }
+    .answers { columns: 1; }
+    .compare { aspect-ratio: 1 / 1; margin-inline: calc(var(--edge) * -1); }
+    .compare img { object-position: 42% 50%; }
+    .systems > div:first-child { padding-bottom: 2.5rem; }
+    .looks { min-height: 0; aspect-ratio: 4 / 3; }
+    .use dl > div { margin-bottom: 2.25rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    h1 span { animation: none; }
+    .button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <svg class="camo" viewBox="0 0 1440 1100" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+      <path fill="#ff5a84" d="M0 0h250l95 105-70 130-120-28L60 330 0 300z"/>
+      <path fill="#16b8a3" d="M905 0h535v260l-130 95-95-150-150 32z"/>
+      <path fill="#ff5a84" d="m1310 355 130-95v370l-80 40-150-190z"/>
+      <path fill="#16b8a3" d="m0 505 165-70 110 125-55 170L70 700 0 800z"/>
+      <path fill="#f9a72b" d="m165 435 130-60 95 90-115 95z"/>
+      <path fill="#ff5a84" d="m520 560 190-50 60 120-130 95-150-40z"/>
+      <path fill="#16b8a3" d="m710 510 150 30 40 130-130-40z"/>
+      <path fill="#f9a72b" d="m1200 440 150 190-60 130-190-60z"/>
+      <path fill="#ff5a84" d="M0 800l70-100 150 30 60 180-120 190H0z"/>
+      <path fill="#16b8a3" d="m1290 760 150-130v470h-220z"/>
+    </svg>
+    <header>
+      <span class="display">ff4d</span>
+      <a href="https://github.com/zfleeman/ffmpeg4discord">Source on GitHub</a>
+    </header>
+    <div class="squeeze">
+      <h1><span>Free Discord </span><span>video compressor </span><span>for ShadowPlay and OBS clips</span></h1>
+    </div>
+    <div class="intro">
+      <p class="lead">ff4d shrinks a video until it fits under Discord's 20 MB upload limit. It runs on your own computer, so your clip is never uploaded anywhere to be compressed.</p>
+      <div>
+        <p>You start it from a terminal with one short command. After that, you can choose your settings on a page in your browser.</p>
+        <a class="button" href="#install">Install it</a>
+      </div>
+    </div>
+    <div class="compare">
+      <img src="frames/original.webp" width="1380" height="690" alt="A frame from a game clip, before compressing">
+      <img class="after" src="frames/30s.webp" width="1380" height="690" alt="The same frame after ff4d, with slightly softer details">
+      <div class="handle"></div>
+      <div class="tag big">Original <b>182 MB</b></div>
+      <div class="tag small">After ff4d <b>19.8 MB</b></div>
+      <input type="range" min="0" max="100" step="0.1" value="50" aria-label="Compare the original with the compressed frame">
+    </div>
+  </section>
+
+  <section class="scale dark">
+    <p>30 seconds of 1080p gameplay: <strong>182 MB</strong></p>
+    <div class="bar big"></div>
+    <p>The same 30 seconds after ff4d: <strong>19.8 MB</strong></p>
+    <div class="bar small"></div>
+    <p class="note">A real clip, drawn to scale. It took about 20 seconds on a Mac with the default settings.</p>
+  </section>
+
+  <section class="demo jagged">
+    <h2>Pick the part of the clip to keep, in your browser</h2>
+    <video src="demo.mp4" poster="demo.jpg" width="1680" height="1130" controls muted loop playsinline preload="none" aria-label="Choosing the start and end of a game clip in the ff4d web page. The video has no sound."></video>
+  </section>
+
+  <section class="install-top dark" id="install">
+    <h2>Install it</h2>
+    <div>
+      <p>Both of these also install FFmpeg, the free program that does the encoding, if you don't have it. Open a new terminal window when it's done.</p>
+      <p>It's a good habit to read a script before you run it. Here's <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">the Windows one</a>. You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>.</p>
+    </div>
+  </section>
+  <div class="systems">
+    <div>
+      <h3>Windows</h3>
+      <p>Paste this into PowerShell or Command Prompt:</p>
+      <div class="command"><pre><code>powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"</code></pre></div>
+    </div>
+    <div>
+      <h3>macOS and Linux</h3>
+      <p>Use <a href="https://brew.sh">Homebrew</a>:</p>
+      <div class="command"><pre><code>brew install zfleeman/tap/ff4d</code></pre></div>
+    </div>
+  </div>
+
+  <section class="use jagged">
+    <h2>Compress a clip for Discord</h2>
+    <dl>
+      <div><dt>Fit the whole video under 20 MB</dt><dd class="command"><pre><code>ff4d clip.mp4</code></pre></dd></div>
+      <div><dt>Keep only the good part</dt><dd class="command"><pre><code>ff4d --from 0:10 --to 0:40 clip.mp4</code></pre></dd></div>
+      <div><dt>Choose everything in your browser</dt><dd class="command"><pre><code>ff4d --web clip.mp4</code></pre></dd></div>
+    </dl>
+    <p>For a different limit, add a size, like <code>-s 50</code> for 50 MB. The <a href="https://github.com/zfleeman/ffmpeg4discord#optional-flags">README lists every option</a>, including cropping, mixing audio tracks, and encoding on an NVIDIA, AMD, Intel, or Apple GPU.</p>
+  </section>
+
+  <section class="length dark">
+    <h2>How long can a 20 MB clip be?</h2>
+    <p>As long as you like, but every extra second leaves less data for the rest. Trimming usually helps the most.</p>
+    <div class="picker">
+      <div class="looks">
+        <img src="frames/15s.webp" width="1380" height="690" loading="lazy" alt="At 15 seconds, the frame looks almost the same as the original">
+        <img src="frames/30s.webp" width="1380" height="690" loading="lazy" alt="At 30 seconds, small details are a little softer">
+        <img src="frames/1min.webp" width="1380" height="690" loading="lazy" alt="At 1 minute, the frame is soft but clear">
+        <img src="frames/2min.webp" width="1380" height="690" loading="lazy" alt="At 2 minutes, the frame is blurry in places and small text is hard to read">
+        <img src="frames/5min.webp" width="1380" height="690" loading="lazy" alt="At 5 minutes, the frame breaks up into large blocks">
+      </div>
+      <fieldset>
+        <legend>Pick a length to see the same moment at that quality.</legend>
+        <label><input type="radio" name="length" value="15s"><b style="font-stretch: 150%">15 seconds</b><span>10.8 Mbps</span><small>Keep the original resolution</small></label>
+        <label><input type="radio" name="length" value="30s" checked><b style="font-stretch: 120%">30 seconds</b><span>5.4 Mbps</span><small>Keep 1080p</small></label>
+        <label><input type="radio" name="length" value="1min"><b style="font-stretch: 95%">1 minute</b><span>2.6 Mbps</span><small>Scale to 720p with <code>-r 720</code></small></label>
+        <label><input type="radio" name="length" value="2min"><b style="font-stretch: 68%; font-weight: 820">2 minutes</b><span>1.3 Mbps</span><small>720p at 30 fps with <code>-r 720 -f 30</code></small></label>
+        <label><input type="radio" name="length" value="5min"><b style="font-stretch: 50%; font-weight: 600; letter-spacing: 0.03em">5 minutes</b><span>0.5 Mbps</span><small>Trim it if you can</small></label>
+      </fieldset>
+    </div>
+    <p class="note">These leave room for 96 kbps audio. The 5-minute picture uses the same settings as the 2-minute one. Fast games need more data than slow ones, so treat the settings as a starting point.</p>
+  </section>
+
+  <section class="questions jagged">
+    <h2>Questions</h2>
+    <div class="answers">
+      <div><h3>Why is my clip too big for Discord?</h3>
+      <p>ShadowPlay and OBS can record at very high bitrates so the video looks sharp. The clip above was recorded at about 50 Mbps. At that rate, 20 MB holds a little over 3 seconds.</p></div>
+      <div><h3>How is this different from an online video compressor?</h3>
+      <p>Many of them need you to upload the full-size recording before they can shrink it, then download the result. ff4d reads the file straight from your drive. There's no account, watermark, or limit on the size of the original.</p></div>
+      <div><h3>Do I have to type a command every time?</h3>
+      <p>Not on Windows. You can make a small file that you drop videos onto, and it opens the web page for you. <a href="https://github.com/zfleeman/ffmpeg4discord#sample-batch-file">Copy it from the README</a>.</p></div>
+      <div><h3>Does it work with HDR clips?</h3>
+      <p>Yes. ff4d converts HDR to normal colors so clips don't look washed out in Discord. This needs FFmpeg 8 or a build with <code>zscale</code>, and ff4d warns you if yours can't do it.</p></div>
+      <div><h3>Is it really free?</h3>
+      <p>Yes. It's open source under the GPL, and the code is <a href="https://github.com/zfleeman/ffmpeg4discord">on GitHub</a>.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Sizes on this page are measured the way Windows shows them. ff4d calls the same unit MiB.</p>
+  <p>ff4d is also known as ffmpeg4discord. It isn't made by or affiliated with Discord. <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/PRIVACY.md">Privacy</a> · <a href="https://github.com/zfleeman/ffmpeg4discord/issues">Report a problem</a></p>
+  <div class="display" aria-hidden="true">ff4d</div>
+</footer>
+
+<script>
+  const compare = document.querySelector(".compare");
+  compare.querySelector("input").addEventListener("input", (event) => {
+    compare.style.setProperty("--cut", event.target.value + "%");
+  });
+
+  // Play the demo while it's on screen, unless the visitor asked their system for less motion
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const demo = document.querySelector("video");
+    new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) demo.play().catch(() => {});
+      else demo.pause();
+    }, { threshold: 0.4 }).observe(demo);
+  }
+
+  // Add a Copy button to each command. Without JavaScript, the commands can still be selected by hand.
+  for (const box of document.querySelectorAll(".command")) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(box.querySelector("code").textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Failed";
+      }
+      setTimeout(() => (button.textContent = "Copy"), 2000);
+    });
+    box.append(button);
+  }
+</script>
+</body>
+</html>
