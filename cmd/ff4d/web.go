@@ -145,7 +145,7 @@ func (ui *webUI) startEncode(w http.ResponseWriter, r *http.Request) {
 	}
 	if !values.Audio {
 		// The page doesn't send the audio options while audio is off, so show the ones it started with
-		values.MixMode, values.Tracks = ui.defaults.MixMode, ui.defaults.Tracks
+		values.MixMode, values.Tracks, values.Mono = ui.defaults.MixMode, ui.defaults.Tracks, ui.defaults.Mono
 	}
 	s, problems := values.settings(ui.video)
 	p, err := newPlan(ui.video, s)
@@ -270,6 +270,7 @@ type formValues struct {
 	AudioKbps  string
 	Approx     bool
 	Audio      bool
+	Mono       bool
 	Verbose    bool
 	MixMode    string       // "off", "mix", or "mix_normalize"
 	Tracks     map[int]bool // which tracks are checked
@@ -291,8 +292,8 @@ func formFromSettings(v *video, s settings, approx bool) (formValues, error) {
 	values := formValues{
 		Start: numberText(clip.start.Seconds()), End: numberText(clip.end.Seconds()), Target: numberText(s.targetMiB),
 		Resolution: s.resolution, Crop: s.crop, Output: output, Codec: s.codec,
-		AudioKbps: numberText(s.audioKbps), Approx: approx, Audio: !s.noAudio, Verbose: s.verbose, MixMode: "off",
-		Tracks: map[int]bool{},
+		AudioKbps: numberText(s.audioKbps), Approx: approx, Audio: !s.noAudio, Mono: s.mono, Verbose: s.verbose,
+		MixMode: "off", Tracks: map[int]bool{},
 	}
 	if s.audioKbps == 0 && len(v.audio) == 0 {
 		values.AudioKbps = "" // the form doesn't accept 0
@@ -332,7 +333,8 @@ func readForm(r *http.Request) (formValues, error) {
 		Crop: text("crop"), Codec: text("codec"), FrameRate: text("framerate"), AudioKbps: text("audio_br"),
 		Output: strings.Trim(text("output"), `"`), // Windows Explorer's "Copy as path" adds quotes
 		// A browser only sends a checkbox when it's checked
-		Approx: r.PostForm.Has("approx"), Audio: r.PostForm.Has("include_audio"), Verbose: r.PostForm.Has("verbose"),
+		Approx: r.PostForm.Has("approx"), Audio: r.PostForm.Has("include_audio"), Mono: r.PostForm.Has("mono"),
+		Verbose: r.PostForm.Has("verbose"),
 		MixMode: r.PostForm.Get("amix_mode"),
 		Tracks:  map[int]bool{},
 	}
@@ -362,7 +364,7 @@ func (f formValues) settings(v *video) (settings, []string) {
 	s := settings{
 		targetMiB: number("File Size", f.Target, v.sizeMiB), from: f.Start, to: f.End, output: f.Output, codec: f.Codec,
 		crop: f.Crop, resolution: f.Resolution,
-		noAudio: !f.Audio, mix: f.MixMode != "off", mixNormalize: f.MixMode == "mix_normalize", verbose: f.Verbose,
+		noAudio: !f.Audio, mix: f.MixMode != "off", mixNormalize: f.MixMode == "mix_normalize", mono: f.Mono, verbose: f.Verbose,
 	}
 	if f.AudioKbps != "" { // blank means the video's own bitrate
 		s.audioKbps = number("Audio Bitrate", f.AudioKbps, 1)

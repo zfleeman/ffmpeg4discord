@@ -102,7 +102,7 @@ func (w *webTest) has(page, text string) {
 func TestPageShowsTheFlags(t *testing.T) {
 	w := startWeb(t, "OBS recording, 3 audio tracks", settings{
 		targetMiB: 9.5, audioKbps: 64, codec: "vp9", from: "1:00", to: "75%", crop: "0x0x640x480", resolution: "50%",
-		frameRate: 30, mixNormalize: true, mix: true, tracks: []int{0, 2},
+		frameRate: 30, mixNormalize: true, mix: true, tracks: []int{0, 2}, mono: true,
 	})
 	page, code := w.get("/")
 	if code != http.StatusOK {
@@ -112,7 +112,7 @@ func TestPageShowsTheFlags(t *testing.T) {
 		`max="120" value="60"`, `max="120" value="90"`, `id="target_filesize" type="number" min="0" step="any" value="9.5"`,
 		`id="audio_br" type="number" min="0" step="any" value="64"`, `value="0x0x640x480"`, `value="50%"`, `value="30"`,
 		`<option selected value="vp9">VP9 (.webm)</option>`, `id="amix_mix_normalize" value="mix_normalize" checked`,
-		`id="astream_0" value="0" checked`, `id="astream_1" value="1" >`, `id="astream_2" value="2" checked`,
+		`id="mono" name="mono" value="True" checked`, `id="astream_0" value="0" checked`, `id="astream_1" value="1" >`, `id="astream_2" value="2" checked`,
 		"0: Desktop", "2: Discord", "(3 audio tracks found)", "const ENCODING = false ;",
 		`const SOURCE = {"duration":120,"width":1920,"height":1080,"framerate":60,"size_mib":715.2557373046875,"audio_tracks":3,"audio_kbps":96};`,
 		`id="progressPanel" hidden>`,
@@ -195,7 +195,7 @@ func TestOtherWebsitesCannotStartAnEncode(t *testing.T) {
 }
 
 func TestFormBecomesSettings(t *testing.T) {
-	useFakeFFmpeg(t, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1})
+	useFakeFFmpeg(t, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1}, fakeRun{MiB: 1})
 	w := startWeb(t, "OBS recording, 3 audio tracks", settings{})
 	for _, test := range []struct {
 		name    string
@@ -208,6 +208,8 @@ func TestFormBecomesSettings(t *testing.T) {
 			func(p *plan) bool { return p.audioFilter == "[0:a:0][0:a:2]amix=inputs=2:normalize=0[a]" }},
 		{"normalize", url.Values{"astreams": {"1"}, "amix_mode": {"mix_normalize"}},
 			func(p *plan) bool { return p.audioFilter == "[0:a:1]amix=inputs=1:normalize=1[a]" }},
+		{"mono", url.Values{"mono": {"True"}, "astreams": {"1"}},
+			func(p *plan) bool { return p.settings.mono && strings.HasPrefix(p.audioFilter, "[0:a:1]aresample") }},
 		{"no audio", url.Values{"include_audio": {}}, func(p *plan) bool { return !p.hasAudio() }},
 		{"blank audio bitrate", url.Values{"audio_br": {""}, "astreams": {"0"}},
 			func(p *plan) bool { return p.settings.audioKbps == 0 }},

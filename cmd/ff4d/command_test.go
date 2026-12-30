@@ -275,6 +275,77 @@ func TestOddSizedVideo(t *testing.T) {
 	}
 }
 
+func TestMono(t *testing.T) {
+	const mono = "aresample=rematrix_maxval=1,aformat=channel_layouts=mono[a]"
+	videos, _ := loadBaseline(t)
+	for _, test := range []struct {
+		name     string
+		video    string
+		settings settings
+		want     string // the audio filter
+		channels string // the value of -ac, or "" when there's no audio
+	}{
+		{"off", "game clip", settings{}, "", "2"},
+		{"one track", "game clip", settings{mono: true}, "[0:a:0]" + mono, "1"},
+		{"keeps the first track", "game clip, 2 audio tracks", settings{mono: true}, "[0:a:0]" + mono, "1"},
+		{"picked track", "game clip, 2 audio tracks", settings{mono: true, tracks: []int{1}}, "[0:a:1]" + mono, "1"},
+		{"mixed tracks", "game clip, 2 audio tracks", settings{mono: true, mix: true},
+			"[0:a:0][0:a:1]amix=inputs=2:normalize=0," + mono, "1"},
+		{"no audio", "game clip", settings{mono: true, noAudio: true}, "", ""},
+		{"no audio in the video", "game clip, no audio", settings{mono: true}, "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			v, err := parseProbe("clip.mp4", videos[test.video])
+			if err != nil {
+				t.Fatal(err)
+			}
+			test.settings.targetMiB, test.settings.codec, test.settings.output = 10, "x264", "small.mp4"
+			p, err := newPlan(v, test.settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.audioFilter != test.want {
+				t.Errorf("got filter %q, want %q", p.audioFilter, test.want)
+			}
+			passes, err := p.passes(10, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.Contains(passes[0].args, "-ac") || strings.Contains(strings.Join(passes[0].args, " "), "[a]") {
+				t.Errorf("the first pass shouldn't have any audio: %q", passes[0].args)
+			}
+			if test.channels == "" {
+				if slices.Contains(passes[1].args, "-ac") {
+					t.Errorf("-ac is set without any audio: %q", passes[1].args)
+				}
+			} else if got := valueOf(t, passes[1].args, "-ac"); got != test.channels {
+				t.Errorf("got %s channels, want %s", got, test.channels)
+			}
+		})
+	}
+}
+
+func TestOpusBitrateLimit(t *testing.T) {
+	for _, test := range []struct {
+		codec string
+		kbps  float64
+		mono  bool
+		want  string // part of the error, or "" for none
+	}{
+		{"vp9", 256, true, ""},
+		{"vp9", 320, true, "320 kbps is too high for mono audio with vp9: use an audio bitrate (-a) of 256 or less"},
+		{"av1", 320, false, ""},
+		{"av1", 600, false, "600 kbps is too high for stereo audio with av1: use an audio bitrate (-a) of 512 or less"},
+		{"x264", 600, true, ""}, // AAC
+	} {
+		_, err := newPlan(gameClip(t), settings{targetMiB: 100, audioKbps: test.kbps, codec: test.codec, mono: test.mono,
+			output: "small.mp4"})
+		if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("%s at %g kbps, mono %v: got error %v, want %q", test.codec, test.kbps, test.mono, err, test.want)
+		}
+	}
+}
+
 func TestNewPlanListsEveryProblem(t *testing.T) {
 	good := settings{targetMiB: 10, audioKbps: 96, codec: "x264", output: "small.mp4"}
 	for _, test := range []struct {

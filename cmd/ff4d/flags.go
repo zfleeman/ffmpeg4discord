@@ -58,6 +58,7 @@ Audio:
       --amix                  Mix the audio tracks into one. Without this, only the first track is kept.
       --amix-normalize        Mix the audio tracks and even out their volume
       --astreams LIST         Use only these audio tracks, counting from 0, e.g. 0,2
+      --mono                  Mix the audio down to one channel
 
 Output:
   -o, --output PATH           A folder or a file name (default: the current folder)
@@ -129,6 +130,7 @@ func parseFlags(args []string, defaultConfig string) (options, error) {
 		o.tracks, err = parseTracks(text)
 		return err
 	})
+	fs.BoolVar(&o.mono, "mono", false, "")
 	fs.StringVar(&o.output, "output", "", "")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "")
 	fs.BoolVar(&o.verbose, "verbose", false, "")

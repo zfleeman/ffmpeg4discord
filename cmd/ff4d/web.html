@@ -164,6 +164,12 @@
                         >
                         <label class="form-check-label" for="include_audio">Enabled</label>
                     </div>
+                    {{if .Audio}}
+                    <div class="form-check form-switch mt-2" id="monoSwitch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="mono" name="mono" value="True" {{if .Values.Mono}}checked{{end}}>
+                        <label class="form-check-label" for="mono">Mix down to mono</label>
+                    </div>
+                    {{end}}
                 </div>
                 {{if gt (len .Audio) 1}}
                 <div class="col" id="audioMixingCol">
@@ -590,34 +596,18 @@
             }
         });
 
-        function setColumnEnabled(col, enabled) {
-            if (!col) return;
-            col.querySelectorAll('input, select, textarea, button').forEach((el) => {
-                el.disabled = !enabled;
-            });
-        }
-
         function toggleAudioOptionsVisibility() {
             const includeAudioSwitch = document.getElementById('include_audio');
             // If the switch isn't present for some reason, default to showing audio options.
             const includeAudio = !includeAudioSwitch || includeAudioSwitch.checked;
 
-            const audioMixingCol = document.getElementById('audioMixingCol');
-            const audioStreamsCol = document.getElementById('audioStreamsCol');
-
-            // These sections aren't rendered when only 1 audio stream exists.
-            if (!audioMixingCol && !audioStreamsCol) return;
-
-            if (audioMixingCol) {
-                audioMixingCol.classList.toggle('d-none', !includeAudio);
+            for (const id of ['monoSwitch', 'audioMixingCol', 'audioStreamsCol']) {
+                const section = document.getElementById(id);
+                if (!section) continue; // mono needs an audio track, and the other two need more than one
+                section.classList.toggle('d-none', !includeAudio);
+                // Disable hidden audio option inputs so they don't submit values.
+                section.querySelectorAll('input').forEach((input) => { input.disabled = !includeAudio; });
             }
-            if (audioStreamsCol) {
-                audioStreamsCol.classList.toggle('d-none', !includeAudio);
-            }
-
-            // Disable hidden audio option inputs so they don't submit values.
-            setColumnEnabled(audioMixingCol, includeAudio);
-            setColumnEnabled(audioStreamsCol, includeAudio);
         }
 
         // Listen for Include Audio toggle
