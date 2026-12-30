@@ -38,16 +38,16 @@ func TestEveryFlag(t *testing.T) {
 		settings: settings{
 			targetMiB: 9.5, output: "out", from: "1", to: "50%", filenameTimes: true, audioKbps: 64, codec: "vp9",
 			crop: "0x0x100x100", resolution: "720", frameRate: 30, noAudio: true, mix: true, mixNormalize: true,
-			tracks: []int{2, 0}, verbose: true,
+			tracks: []int{2, 0}, mono: true, verbose: true,
 		},
 		video: "my clip.mp4", approx: true, dryRun: true, web: true, port: 5333,
 	}
 	for name, flags := range map[string]string{
 		"short": "-s 9.5 -o out --from 1 --to 50% --filename-times -a 64 -c vp9 -x 0x0x100x100 -r 720 -f 30 -an " +
-			"--amix-normalize --astreams 2,0,2 -v --approx --dry-run --web -p 5333",
+			"--amix-normalize --astreams 2,0,2 --mono -v --approx --dry-run --web -p 5333",
 		"long": "--target-filesize=9.5 --output=out --from=1 --to=50% --filename-times --audio-br=64 --codec=vp9 " +
 			"--crop=0x0x100x100 --resolution=720 --framerate=30 --no-audio --amix --amix-normalize --astreams=2,0 " +
-			"--verbose --approx --dry-run --web --port=5333",
+			"--mono --verbose --approx --dry-run --web --port=5333",
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := parseFlags(append(strings.Fields(flags), "my clip.mp4"), "")
@@ -105,7 +105,7 @@ func TestHelpCoversEveryFlag(t *testing.T) {
 		}
 	}
 	for _, long := range []string{"approx", "from", "to", "filename-times", "amix", "amix-normalize", "astreams",
-		"dry-run", "web", "config", "no-config", "version", "help"} {
+		"mono", "dry-run", "web", "config", "no-config", "version", "help"} {
 		if !strings.Contains(help.String(), "--"+long+" ") {
 			t.Errorf("--%s isn't in the help", long)
 		}

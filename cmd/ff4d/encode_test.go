@@ -389,6 +389,7 @@ func TestRealEncode(t *testing.T) {
 			p, err := newPlan(v, settings{
 				targetMiB: 0.2, audioKbps: 48, codec: codecName, from: "0.5", to: "2.5", mix: true,
 				crop: "0x0x480x360", resolution: "50%", frameRate: 15, output: filepath.Join(t.TempDir(), "it's small"),
+				mono: codecName == "vp9",
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -407,6 +408,13 @@ func TestRealEncode(t *testing.T) {
 			if small.width != 240 || small.height != 180 || small.fps != 15 || len(small.audio) != 1 {
 				t.Errorf("got %dx%d at %d fps with %d audio tracks, want 240x180 at 15 with 1",
 					small.width, small.height, small.fps, len(small.audio))
+			}
+			channels := "channels: 2"
+			if p.settings.mono {
+				channels = "channels: 1"
+			}
+			if audio := small.details[len(small.details)-1]; !slices.Contains(audio.Fields, channels) {
+				t.Errorf("want %q in the audio's details, got %q", channels, audio.Fields)
 			}
 			if off := (small.duration - 2*time.Second).Abs(); off > 150*time.Millisecond {
 				t.Errorf("got a length of %v, want 2s", small.duration)

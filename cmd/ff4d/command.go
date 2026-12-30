@@ -169,7 +169,7 @@ type plan struct {
 	warnings []string // things the user should know that don't stop the encode
 
 	videoFilter string // ffmpeg's filter graph for the video, ending in [v], or ""
-	audioFilter string // the same for mixed audio, ending in [a], or ""
+	audioFilter string // the same for mixed or mono audio, ending in [a], or ""
 }
 
 // pass is one run of ffmpeg.
@@ -195,7 +195,7 @@ func newPlan(v *video, s settings) (*plan, error) {
 	p.clip, clipErr = s.clip(v)
 	p.videoFilter, filterErr = p.buildVideoFilter()
 	// Join skips the ones that are nil, and returns nil when they all are
-	err := errors.Join(s.checkNumbers(v), codecErr, clipErr, p.checkTracks(), filterErr, p.chooseOutput())
+	err := errors.Join(s.checkNumbers(v), codecErr, clipErr, p.checkTracks(), p.checkOpusBitrate(), filterErr, p.chooseOutput())
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +251,14 @@ func (p *plan) audioKbps() float64 {
 	return p.video.sourceAudioKbps()
 }
 
+// channels is how many audio channels the output gets.
+func (p *plan) channels() int {
+	if p.settings.mono {
+		return 1
+	}
+	return 2 // stereo, because 5.1 audio needs more bitrate than these clips can spare
+}
+
 // videoBitrate returns the bits per second that fit the clip into targetMiB, after making room for the audio.
 func (p *plan) videoBitrate(targetMiB float64) (int, error) {
 	seconds := p.clip.length().Seconds()
@@ -284,6 +292,20 @@ func (p *plan) checkTracks() error {
 		}
 	}
 	return nil
+}
+
+// checkOpusBitrate rejects a bitrate that makes ffmpeg's Opus encoder fail. AAC lowers it to what it can use instead.
+func (p *plan) checkOpusBitrate() error {
+	limit := 256 * p.channels()
+	if p.codec.audio != "libopus" || p.audioKbps() <= float64(limit) {
+		return nil
+	}
+	kind := "stereo"
+	if p.settings.mono {
+		kind = "mono"
+	}
+	return fmt.Errorf("%g kbps is too high for %s audio with %s: use an audio bitrate (-a) of %d or less",
+		p.audioKbps(), kind, p.codec.name, limit)
 }
 
 // buildVideoFilter crops, then resizes, then converts HDR, so that the slow HDR step has as few pixels as possible to
@@ -357,21 +379,37 @@ func (p *plan) buildVideoFilter() (string, error) {
 	return "[0:v]" + strings.Join(filters, ",") + "[v]", nil
 }
 
-// buildAudioFilter mixes the chosen tracks into one. It returns "" when there's nothing to mix.
+// buildAudioFilter mixes the chosen tracks into one, then mixes that down to mono. It returns "" when the settings don't
+// ask for either.
 func (p *plan) buildAudioFilter() string {
-	if !p.hasAudio() || !p.settings.mix {
+	s := p.settings
+	if !p.hasAudio() {
+		return ""
+	}
+	if !s.mix && !s.mono {
 		return ""
 	}
 	tracks := p.tracks()
+	var filters []string
+	if s.mix {
+		normalize := 0
+		if s.mixNormalize {
+			normalize = 1
+		}
+		filters = append(filters, fmt.Sprintf("amix=inputs=%d:normalize=%d", len(tracks), normalize))
+	} else {
+		tracks = tracks[:1] // without mixing, only the first one is kept
+	}
+	if s.mono {
+		// ffmpeg adds the channels together, which distorts loud audio. rematrix_maxval=1 turns them down to fit.
+		filters = append(filters, "aresample=rematrix_maxval=1", "aformat=channel_layouts=mono")
+	}
+
 	inputs := ""
 	for _, track := range tracks {
 		inputs += fmt.Sprintf("[0:a:%d]", track)
 	}
-	normalize := 0
-	if p.settings.mixNormalize {
-		normalize = 1
-	}
-	return fmt.Sprintf("%samix=inputs=%d:normalize=%d[a]", inputs, len(tracks), normalize)
+	return inputs + strings.Join(filters, ",") + "[a]"
 }
 
 func oddSizeMessage(codecName string, s settings) string {
@@ -491,8 +529,8 @@ func (p *plan) passes(targetMiB float64, statsFolder string) ([]pass, error) {
 		final = append(final, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709")
 	}
 	if p.hasAudio() {
-		// Stereo, because 5.1 audio needs more bitrate than these clips can spare
-		final = append(final, "-c:a", p.codec.audio, "-b:a", strconv.Itoa(int(p.audioKbps()*1000)), "-ac", "2")
+		final = append(final, "-c:a", p.codec.audio, "-b:a", strconv.Itoa(int(p.audioKbps()*1000)),
+			"-ac", strconv.Itoa(p.channels()))
 	}
 	final = append(final, "-map_chapters", "-1") // chapters from the full video would make the clip look too long
 	if p.codec.extension == ".mp4" {

@@ -80,10 +80,11 @@ Flags go before the video. Run `ff4d -h` to see this list in your terminal.
 | `--filename-times` | false | `--filename-times` | Parse From/To timestamps from the input filename. See [File Name Formatting](#file-name-formatting). |
 | `--approx` | false | `--approx` | Approximate the target size: encode once and **do not** loop to get under the target. |
 | `--dry-run` | false | `--dry-run` | Print the FFmpeg commands for the first encode attempt and exit without encoding. Ignored with `--web`. |
-| `-an`<br>`--no-audio` | false | `-an` | Do not include any audio stream in the output. (Overrides `--amix` / `--astreams`.) To turn audio back on after setting this in a config file, use `--no-audio=false`. |
+| `-an`<br>`--no-audio` | false | `-an` | Do not include any audio stream in the output. (Overrides `--amix` / `--astreams` / `--mono`.) To turn audio back on after setting this in a config file, use `--no-audio=false`. |
 | `--amix` | false | `--amix` | Mix all (selected) audio streams into one output track. When off, only the default/first audio track is used. |
 | `--amix-normalize` | false | `--amix-normalize` | When mixing audio, normalize volume levels. Specifying this implies `--amix`. |
 | `--astreams` | all | `--astreams "0,1"` | Comma-separated list of **0-based audio stream positions** to include. When used with `--amix`, those streams will be mixed; otherwise, only the first selected stream is kept. |
+| `--mono` | false | `--mono` | Mix the audio down to one channel. This doesn't leave more room for video by itself, because `-a` still sets the audio bitrate. Mono needs less bitrate than stereo to sound good, so try it with a lower one, e.g. `--mono -a 48`. |
 | `-v`<br>`--verbose` | false | `--verbose` | Enable verbose FFmpeg logging (useful for debugging). |
 | `--config` | off | `--config config.json` | Path to a JSON file containing a saved configuration. When a setting is provided by both JSON and CLI flags, the CLI flag wins. See [JSON Configuration](#json-configuration). |
 | `--no-config` | off | `--no-config` | Ignore the default configuration file. See [JSON Configuration](#json-configuration). |

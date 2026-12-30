@@ -26,6 +26,7 @@ type settings struct {
 	mix           bool  // mix the audio tracks into one
 	mixNormalize  bool  // even out the volume while mixing
 	tracks        []int // the audio tracks to use, counting from 0. Empty means all of them.
+	mono          bool  // mix the channels into one
 	verbose       bool  // show ffmpeg's detailed logging
 }
 
