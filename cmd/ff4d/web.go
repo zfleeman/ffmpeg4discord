@@ -145,7 +145,9 @@ func (ui *webUI) startEncode(w http.ResponseWriter, r *http.Request) {
 	}
 	if !values.Audio {
 		// The page doesn't send the audio options while audio is off, so show the ones it started with
-		values.MixMode, values.Tracks, values.Mono = ui.defaults.MixMode, ui.defaults.Tracks, ui.defaults.Mono
+		values.MixMode = ui.defaults.MixMode
+		values.Tracks = ui.defaults.Tracks
+		values.Mono = ui.defaults.Mono
 	}
 	s, problems := values.settings(ui.video)
 	p, err := newPlan(ui.video, s)

@@ -383,7 +383,10 @@ func (p *plan) buildVideoFilter() (string, error) {
 // ask for either.
 func (p *plan) buildAudioFilter() string {
 	s := p.settings
-	if !p.hasAudio() || !s.mix && !s.mono {
+	if !p.hasAudio() {
+		return ""
+	}
+	if !s.mix && !s.mono {
 		return ""
 	}
 	tracks := p.tracks()
