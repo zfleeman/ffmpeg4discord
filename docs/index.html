@@ -127,14 +127,14 @@
   video { display: block; width: 100%; height: auto; background: #000; }
 
   /* Install */
-  .install-top { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem var(--edge); align-items: end; }
-  .install-top h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
-  .install-top p:last-child { margin: 0; color: #c9c2bd; }
+  #install h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
   .systems { display: grid; grid-template-columns: 1fr 1fr; }
-  .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge) clamp(6rem, 9vw, 8rem); }
+  .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge); }
   .systems > div:first-child { background: var(--pink); }
   .systems > div:last-child { background: var(--lime); }
   .systems h3 { margin-bottom: 0.75rem; font-size: clamp(1.75rem, 3.4vw, 3rem); }
+  .install-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 0; padding: 2.5rem 0 6rem; }
+  .install-notes p { max-width: none; margin: 0; padding: 0 var(--edge); }
   .systems h4 { margin: 2.5rem 0 0.5rem; font-size: 1.6rem; font-stretch: 78%; }
 
   .command { display: flex; background: var(--ink); color: #fff; }
@@ -185,11 +185,10 @@
   footer .display { margin: clamp(2.5rem, 6vw, 5rem) 0 -0.06em; font-size: 25vw; font-stretch: 150%; line-height: 0.8; white-space: nowrap; }
 
   @media (max-width: 52rem) {
-    .intro, .demo, .install-top, .systems, .use dl > div, .picker { grid-template-columns: 1fr; }
+    .intro, .demo, .systems, .install-notes, .use dl > div, .picker { grid-template-columns: 1fr; }
     .answers { columns: 1; }
     .compare { aspect-ratio: 1 / 1; margin-inline: calc(var(--edge) * -1); }
     .compare img { object-position: 42% 50%; }
-    .systems > div:first-child { padding-bottom: 2.5rem; }
     .looks { min-height: 0; aspect-ratio: 4 / 3; }
     .use dl > div { margin-bottom: 2.25rem; }
   }
@@ -252,12 +251,8 @@
     <video src="demo.mp4" poster="demo.jpg" width="1680" height="1130" controls muted loop playsinline preload="none" aria-label="Choosing the start and end of a game clip in the ff4d web page. The video has no sound."></video>
   </section>
 
-  <section class="install-top dark" id="install">
+  <section class="dark" id="install">
     <h2>Install it</h2>
-    <div>
-      <p>Both of these also install FFmpeg, the free program that does the encoding. Open a new terminal window when it's done.</p>
-      <p>You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>. The README covers <a href="https://github.com/zfleeman/ffmpeg4discord#updating-and-uninstalling">updating and uninstalling</a>.</p>
-    </div>
   </section>
   <div class="systems">
     <div>
@@ -265,7 +260,7 @@
       <p>Paste this into PowerShell or Command Prompt:</p>
       <div class="command"><pre><code>winget install zfleeman.ff4d</code></pre></div>
       <h4>Don't have winget?</h4>
-      <p>Use this script instead. It's a good habit to <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">read it</a> before you run it. You'll also need to <a href="https://ffmpeg.org/download.html">install FFmpeg</a> yourself.</p>
+      <p>Run <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">this script</a>, then <a href="https://ffmpeg.org/download.html">install FFmpeg</a>.</p>
       <div class="command"><pre><code>powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"</code></pre></div>
     </div>
     <div>
@@ -274,6 +269,10 @@
       <div class="command"><pre><code>brew install zfleeman/tap/ff4d</code></pre></div>
     </div>
   </div>
+  <section class="install-notes dark">
+    <p>winget and Homebrew also install FFmpeg, the free program that does the encoding.</p>
+    <p>You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>. The README covers <a href="https://github.com/zfleeman/ffmpeg4discord#updating-and-uninstalling">updating and uninstalling</a>.</p>
+  </section>
 
   <section class="use jagged">
     <h2>Compress a clip for Discord</h2>
