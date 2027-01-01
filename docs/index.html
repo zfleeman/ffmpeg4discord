@@ -53,7 +53,7 @@
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--ink); color: var(--ink); font: 500 1.0625rem/1.6 system-ui, sans-serif; }
   section, footer { position: relative; padding: clamp(3.5rem, 8vw, 7rem) var(--edge); }
-  h1, h2, h3, .display { margin: 0; font-family: Anybody, system-ui, sans-serif; font-weight: 900; line-height: 1; }
+  h1, h2, h3, h4, .display { margin: 0; font-family: Anybody, system-ui, sans-serif; font-weight: 900; line-height: 1; }
   h2 { font-size: clamp(2.5rem, 6.4vw, 5.5rem); font-stretch: 72%; line-height: 1.03; letter-spacing: -0.01em; text-wrap: balance; }
   h3 { font-size: 1.375rem; font-stretch: 85%; line-height: 1.15; }
   p { max-width: 60ch; margin: 0 0 1rem; }
@@ -76,8 +76,9 @@
   .hero { display: flow-root; z-index: 1; overflow-x: clip; padding-top: 0; padding-bottom: 0; background: var(--lime); }
   .camo { position: absolute; inset: 0; width: 100%; height: calc(100% + 1px); }
   .hero > :not(.camo) { position: relative; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 0; font-weight: 700; }
+  header { display: flex; align-items: baseline; gap: 0.75rem; padding: 1.1rem 0; font-weight: 700; }
   header .display { font-size: 1.6rem; font-stretch: 150%; }
+  header a:last-child { margin-left: auto; }
 
   /* Each line has more letters than the one above it, squeezed into the same width */
   .squeeze { container-type: inline-size; margin: clamp(1rem, 3vw, 2.5rem) 0 clamp(1.5rem, 3vw, 2.5rem); }
@@ -127,14 +128,17 @@
   video { display: block; width: 100%; height: auto; background: #000; }
 
   /* Install */
-  .install-top { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem var(--edge); align-items: end; }
-  .install-top h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
-  .install-top p:last-child { margin: 0; color: #c9c2bd; }
+  #install { display: flex; flex-wrap: wrap; gap: 1rem var(--edge); align-items: baseline; justify-content: space-between; }
+  #install .version { color: var(--pink); font: 900 clamp(1.75rem, 3.4vw, 3rem)/1 Anybody, system-ui, sans-serif; }
+  #install h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
   .systems { display: grid; grid-template-columns: 1fr 1fr; }
-  .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge) clamp(6rem, 9vw, 8rem); }
+  .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge); }
   .systems > div:first-child { background: var(--pink); }
   .systems > div:last-child { background: var(--lime); }
   .systems h3 { margin-bottom: 0.75rem; font-size: clamp(1.75rem, 3.4vw, 3rem); }
+  .install-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 0; padding: 2.5rem 0 6rem; }
+  .install-notes p { max-width: none; margin: 0; padding: 0 var(--edge); }
+  .systems h4 { margin: 2.5rem 0 0.5rem; font-size: 1.6rem; font-stretch: 78%; }
 
   .command { display: flex; background: var(--ink); color: #fff; }
   .command pre { flex: 1; min-width: 0; margin: 0; padding: 1.1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -184,11 +188,10 @@
   footer .display { margin: clamp(2.5rem, 6vw, 5rem) 0 -0.06em; font-size: 25vw; font-stretch: 150%; line-height: 0.8; white-space: nowrap; }
 
   @media (max-width: 52rem) {
-    .intro, .demo, .install-top, .systems, .use dl > div, .picker { grid-template-columns: 1fr; }
+    .intro, .demo, .systems, .install-notes, .use dl > div, .picker { grid-template-columns: 1fr; }
     .answers { columns: 1; }
     .compare { aspect-ratio: 1 / 1; margin-inline: calc(var(--edge) * -1); }
     .compare img { object-position: 42% 50%; }
-    .systems > div:first-child { padding-bottom: 2.5rem; }
     .looks { min-height: 0; aspect-ratio: 4 / 3; }
     .use dl > div { margin-bottom: 2.25rem; }
   }
@@ -216,6 +219,7 @@
     </svg>
     <header>
       <span class="display">ff4d</span>
+      <a class="version" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest" hidden></a>
       <a href="https://github.com/zfleeman/ffmpeg4discord">Source on GitHub</a>
     </header>
     <div class="squeeze">
@@ -251,17 +255,17 @@
     <video src="demo.mp4" poster="demo.jpg" width="1680" height="1130" controls muted loop playsinline preload="none" aria-label="Choosing the start and end of a game clip in the ff4d web page. The video has no sound."></video>
   </section>
 
-  <section class="install-top dark" id="install">
+  <section class="dark" id="install">
     <h2>Install it</h2>
-    <div>
-      <p>Both of these also install FFmpeg, the free program that does the encoding, if you don't have it. Open a new terminal window when it's done.</p>
-      <p>It's a good habit to read a script before you run it. Here's <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">the Windows one</a>. You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>.</p>
-    </div>
+    <a class="version" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest" hidden></a>
   </section>
   <div class="systems">
     <div>
       <h3>Windows</h3>
-      <p>Paste this into PowerShell or Command Prompt:</p>
+      <p>Use <a href="https://learn.microsoft.com/windows/package-manager/winget/">winget</a>, Windows' built-in app installer:</p>
+      <div class="command"><pre><code>winget install zfleeman.ff4d</code></pre></div>
+      <h4>Don't have winget?</h4>
+      <p>Run <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">this script</a>, then <a href="https://ffmpeg.org/download.html">install FFmpeg</a>.</p>
       <div class="command"><pre><code>powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"</code></pre></div>
     </div>
     <div>
@@ -270,6 +274,10 @@
       <div class="command"><pre><code>brew install zfleeman/tap/ff4d</code></pre></div>
     </div>
   </div>
+  <section class="install-notes dark">
+    <p>winget and Homebrew also install FFmpeg, the free program that does the encoding.</p>
+    <p>You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>. The README covers <a href="https://github.com/zfleeman/ffmpeg4discord#updating-and-uninstalling">updating and uninstalling</a>.</p>
+  </section>
 
   <section class="use jagged">
     <h2>Compress a clip for Discord</h2>
@@ -341,6 +349,18 @@
       else demo.pause();
     }, { threshold: 0.4 }).observe(demo);
   }
+
+  // Show the latest version at the top and next to "Install it". It stays hidden if GitHub doesn't answer.
+  fetch("https://api.github.com/repos/zfleeman/ffmpeg4discord/releases/latest")
+    .then((response) => response.json())
+    .then((release) => {
+      if (!release.tag_name) return;
+      for (const link of document.querySelectorAll(".version")) {
+        link.textContent = release.tag_name;
+        link.hidden = false;
+      }
+    })
+    .catch(() => {});
 
   // Add a Copy button to each command. Without JavaScript, the commands can still be selected by hand.
   for (const box of document.querySelectorAll(".command")) {

@@ -7,10 +7,10 @@ It runs FFmpeg for you, including the 2-pass encoding workflow, and has options 
 
 ## Installation
 
-**Windows:** run this in PowerShell or Command Prompt. To update `ff4d` later, run it again.
+**Windows:** install it with [winget](https://learn.microsoft.com/windows/package-manager/winget/), which comes with Windows 11 and most Windows 10 PCs.
 
 ```
-powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"
+winget install zfleeman.ff4d
 ```
 
 **macOS or Linux:** install it with [Homebrew](https://brew.sh).
@@ -19,13 +19,29 @@ powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/do
 brew install zfleeman/tap/ff4d
 ```
 
-Both commands install FFmpeg too, if you don't have it. Open a new terminal window afterward, and check that it worked with `ff4d --version`.
+Both commands install FFmpeg too. winget adds its own copy even if you already have FFmpeg. Open a new terminal window afterward, and check that it worked with `ff4d --version`.
 
-The Windows command runs [a short script](packaging/install.ps1) that puts `ff4d` in `%LOCALAPPDATA%\Programs\ff4d` and adds that folder to your PATH. To uninstall it, delete the folder.
+**Windows without winget:** run this in PowerShell or Command Prompt. It runs [a short script](packaging/install.ps1) that puts `ff4d` in `%LOCALAPPDATA%\Programs\ff4d` and adds that folder to your PATH. The script uses winget to install FFmpeg, so without winget you need to [install FFmpeg](https://ffmpeg.org/download.html) yourself.
+
+```
+powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"
+```
 
 You can also download `ff4d` from the [releases page](https://github.com/zfleeman/ffmpeg4discord/releases/latest). It's a single file, so put it in any folder on your PATH. If you do it this way, you need to [install FFmpeg](https://ffmpeg.org/download.html) yourself. Go users can run `go install github.com/zfleeman/ffmpeg4discord/cmd/ff4d@latest`.
 
 > **NOTE:** `ff4d` relies on the external FFmpeg program, and updates to FFmpeg may cause unexpected errors; please raise an issue if you encounter any problems.
+
+### Updating and Uninstalling
+
+| Installed with | Update | Uninstall |
+|---|---|---|
+| winget | `winget upgrade zfleeman.ff4d` | `winget uninstall zfleeman.ff4d` |
+| Homebrew | `brew upgrade ff4d` | `brew uninstall ff4d` |
+| The PowerShell script | Run the install command again | `Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\ff4d"` in PowerShell |
+
+On Windows, FFmpeg stays installed. If you don't need it for anything else, run `winget uninstall Gyan.FFmpeg`.
+
+**Switching from the script to winget?** Uninstall the script's copy first. Otherwise you'll have both, and your terminal will keep running the script's copy.
 
 ### Moving from the Python version
 
