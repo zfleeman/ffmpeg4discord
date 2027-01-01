@@ -53,7 +53,7 @@
   html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--ink); color: var(--ink); font: 500 1.0625rem/1.6 system-ui, sans-serif; }
   section, footer { position: relative; padding: clamp(3.5rem, 8vw, 7rem) var(--edge); }
-  h1, h2, h3, .display { margin: 0; font-family: Anybody, system-ui, sans-serif; font-weight: 900; line-height: 1; }
+  h1, h2, h3, h4, .display { margin: 0; font-family: Anybody, system-ui, sans-serif; font-weight: 900; line-height: 1; }
   h2 { font-size: clamp(2.5rem, 6.4vw, 5.5rem); font-stretch: 72%; line-height: 1.03; letter-spacing: -0.01em; text-wrap: balance; }
   h3 { font-size: 1.375rem; font-stretch: 85%; line-height: 1.15; }
   p { max-width: 60ch; margin: 0 0 1rem; }
@@ -135,6 +135,7 @@
   .systems > div:first-child { background: var(--pink); }
   .systems > div:last-child { background: var(--lime); }
   .systems h3 { margin-bottom: 0.75rem; font-size: clamp(1.75rem, 3.4vw, 3rem); }
+  .systems h4 { margin: 2.5rem 0 0.5rem; font-size: 1.6rem; font-stretch: 78%; }
 
   .command { display: flex; background: var(--ink); color: #fff; }
   .command pre { flex: 1; min-width: 0; margin: 0; padding: 1.1rem 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -254,14 +255,17 @@
   <section class="install-top dark" id="install">
     <h2>Install it</h2>
     <div>
-      <p>Both of these also install FFmpeg, the free program that does the encoding, if you don't have it. Open a new terminal window when it's done.</p>
-      <p>It's a good habit to read a script before you run it. Here's <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">the Windows one</a>. You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>.</p>
+      <p>Both of these also install FFmpeg, the free program that does the encoding. Open a new terminal window when it's done.</p>
+      <p>You can also <a href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">download ff4d yourself</a>. The README covers <a href="https://github.com/zfleeman/ffmpeg4discord#updating-and-uninstalling">updating and uninstalling</a>.</p>
     </div>
   </section>
   <div class="systems">
     <div>
       <h3>Windows</h3>
       <p>Paste this into PowerShell or Command Prompt:</p>
+      <div class="command"><pre><code>winget install zfleeman.ff4d</code></pre></div>
+      <h4>Don't have winget?</h4>
+      <p>Use this script instead. It's a good habit to <a href="https://github.com/zfleeman/ffmpeg4discord/blob/main/packaging/install.ps1">read it</a> before you run it. You'll also need to <a href="https://ffmpeg.org/download.html">install FFmpeg</a> yourself.</p>
       <div class="command"><pre><code>powershell -c "irm https://github.com/zfleeman/ffmpeg4discord/releases/latest/download/install.ps1 | iex"</code></pre></div>
     </div>
     <div>
