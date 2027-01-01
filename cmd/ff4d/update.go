@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -58,6 +60,31 @@ func checkForUpdate(url, current string) <-chan string {
 		}
 	}()
 	return found
+}
+
+// updateCommand returns the command that updates this copy of ff4d, or "" when it didn't come from Homebrew or winget.
+func updateCommand() string {
+	path, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	// Homebrew runs ff4d through a link in its bin folder, and winget sometimes uses one too
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return ""
+	}
+	return updateCommandFor(path)
+}
+
+// updateCommandFor works out how ff4d was installed from the folder it's in.
+func updateCommandFor(path string) string {
+	switch {
+	case strings.Contains(path, "/Cellar/ff4d/"):
+		return "brew upgrade ff4d"
+	case strings.Contains(path, `\WinGet\Packages\zfleeman.ff4d_`):
+		return "winget upgrade zfleeman.ff4d"
+	default:
+		return ""
+	}
 }
 
 // versionNumbers splits "v1.10.2" into [1 10 2], so that 1.10 counts as newer than 1.9.

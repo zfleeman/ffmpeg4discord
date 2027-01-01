@@ -69,6 +69,9 @@ func run(ctx context.Context, args []string) error {
 		case latest := <-update:
 			status("\nff4d %s is out (you have %s): https://github.com/zfleeman/ffmpeg4discord/releases/latest",
 				latest, currentVersion())
+			if command := updateCommand(); command != "" {
+				status("Update with: %s", command)
+			}
 		default: // no answer yet, or nothing new
 		}
 	}()

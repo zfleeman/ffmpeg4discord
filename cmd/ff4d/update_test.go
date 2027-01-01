@@ -50,6 +50,26 @@ func TestCheckForUpdate(t *testing.T) {
 	}
 }
 
+func TestUpdateCommand(t *testing.T) {
+	tests := []struct{ name, path, want string }{
+		{"Homebrew on a Mac", "/opt/homebrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew upgrade ff4d"},
+		{"Homebrew on Linux", "/home/linuxbrew/.linuxbrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew upgrade ff4d"},
+		{"winget", `C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\zfleeman.ff4d_Microsoft.Winget.Source_8wekyb3d8bbwe\ff4d.exe`,
+			"winget upgrade zfleeman.ff4d"},
+		{"winget for every user", `C:\Program Files\WinGet\Packages\zfleeman.ff4d_Microsoft.Winget.Source_8wekyb3d8bbwe\ff4d.exe`,
+			"winget upgrade zfleeman.ff4d"},
+		{"install script", `C:\Users\me\AppData\Local\Programs\ff4d\ff4d.exe`, ""},
+		{"go install", "/home/me/go/bin/ff4d", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := updateCommandFor(test.path); got != test.want {
+				t.Errorf("got %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestDevelopmentBuildsSkipTheUpdateCheck(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("asked GitHub for the latest release")

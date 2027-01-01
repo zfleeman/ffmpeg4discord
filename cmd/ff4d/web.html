@@ -18,7 +18,8 @@
                 {{if .NewVersion}}
                     <div class="alert alert-warning py-2" role="alert">
                         New version available: <strong>{{.NewVersion}}</strong> (you are running {{.Version}}).
-                        <a class="ms-2" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">Get it on GitHub</a>
+                        {{if .UpdateCommand}}Update with <code>{{.UpdateCommand}}</code>{{end}}
+                        <a class="ms-2" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest">{{if .UpdateCommand}}See what's new{{else}}Get it on GitHub{{end}}</a>
                     </div>
                 {{end}}
             </div>

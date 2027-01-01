@@ -402,6 +402,7 @@ type pageData struct {
 
 	// render fills in the rest
 	Version, NewVersion        string
+	UpdateCommand              string // "" when ff4d didn't come from Homebrew or winget
 	Source                     sourceFacts
 	Codecs                     []codecChoice
 	Audio                      []audioTrack
@@ -432,7 +433,7 @@ type sourceFacts struct {
 // render fills in the parts of the page that are always the same, and sends it.
 func (ui *webUI) render(w http.ResponseWriter, code int, page pageData) {
 	v := ui.video
-	page.Version, page.NewVersion = currentVersion(), ui.latestVersion()
+	page.Version, page.NewVersion, page.UpdateCommand = currentVersion(), ui.latestVersion(), updateCommand()
 	page.Audio = v.audio
 	page.Source = sourceFacts{
 		Duration: v.duration.Seconds(), Width: v.width, Height: v.height, FrameRate: v.fps, SizeMiB: v.sizeMiB,
