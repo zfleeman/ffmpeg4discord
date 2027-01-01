@@ -1,0 +1,59 @@
+name: Update packages
+
+# Publishing a release sends it to Homebrew and winget. Both jobs wait for approval first, because PACKAGES_TOKEN can
+# write to other repos. Tags that start with v0 are the Python version's.
+on:
+  release:
+    types: [released]
+
+permissions:
+  actions: read # to download the files that release.yml made
+
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.event.release.tag_name }}
+
+jobs:
+  homebrew:
+    if: ${{ !startsWith(github.event.release.tag_name, 'v0') }}
+    runs-on: ubuntu-latest
+    environment: packages
+    steps:
+      - name: Download the formula
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow release.yml --branch "$TAG" --status success --limit 1 --json databaseId --jq '.[].databaseId')
+          gh run download "$run" --name package-files
+
+      - name: Update the Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          formula=repos/zfleeman/homebrew-tap/contents/Formula/ff4d.rb
+          sha=$(gh api "$formula" --jq .sha) # GitHub needs the current file's hash to replace it
+          gh api --method PUT "$formula" --jq .commit.html_url \
+            -f message="Update ff4d to ${TAG#v}" -f sha="$sha" -f content="$(base64 -w0 ff4d.rb)"
+
+  winget:
+    if: ${{ !startsWith(github.event.release.tag_name, 'v0') }}
+    runs-on: windows-latest # wingetcreate only runs on Windows
+    environment: packages
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the winget files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow release.yml --branch "$TAG" --status success --limit 1 --json databaseId --jq '.[].databaseId')
+          gh run download "$run" --name package-files
+
+      - name: Open the winget pull request
+        env:
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+          DOTNET_ROLL_FORWARD: Major # wingetcreate is built for .NET 9, and this lets it run on newer versions
+        run: |
+          curl -fsSL -o wingetcreate.exe https://aka.ms/wingetcreate/latest
+          ./wingetcreate.exe submit --no-open winget
