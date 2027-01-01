@@ -76,8 +76,9 @@
   .hero { display: flow-root; z-index: 1; overflow-x: clip; padding-top: 0; padding-bottom: 0; background: var(--lime); }
   .camo { position: absolute; inset: 0; width: 100%; height: calc(100% + 1px); }
   .hero > :not(.camo) { position: relative; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 0; font-weight: 700; }
+  header { display: flex; align-items: baseline; gap: 0.75rem; padding: 1.1rem 0; font-weight: 700; }
   header .display { font-size: 1.6rem; font-stretch: 150%; }
+  header a:last-child { margin-left: auto; }
 
   /* Each line has more letters than the one above it, squeezed into the same width */
   .squeeze { container-type: inline-size; margin: clamp(1rem, 3vw, 2.5rem) 0 clamp(1.5rem, 3vw, 2.5rem); }
@@ -127,6 +128,8 @@
   video { display: block; width: 100%; height: auto; background: #000; }
 
   /* Install */
+  #install { display: flex; flex-wrap: wrap; gap: 1rem var(--edge); align-items: baseline; justify-content: space-between; }
+  #install .version { color: var(--pink); font: 900 clamp(1.75rem, 3.4vw, 3rem)/1 Anybody, system-ui, sans-serif; }
   #install h2 { color: var(--lime); font-size: clamp(3.5rem, 11vw, 10rem); font-stretch: 66%; }
   .systems { display: grid; grid-template-columns: 1fr 1fr; }
   .systems > div { padding: clamp(2rem, 5vw, 4rem) var(--edge); }
@@ -216,6 +219,7 @@
     </svg>
     <header>
       <span class="display">ff4d</span>
+      <a class="version" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest" hidden></a>
       <a href="https://github.com/zfleeman/ffmpeg4discord">Source on GitHub</a>
     </header>
     <div class="squeeze">
@@ -253,6 +257,7 @@
 
   <section class="dark" id="install">
     <h2>Install it</h2>
+    <a class="version" href="https://github.com/zfleeman/ffmpeg4discord/releases/latest" hidden></a>
   </section>
   <div class="systems">
     <div>
@@ -344,6 +349,18 @@
       else demo.pause();
     }, { threshold: 0.4 }).observe(demo);
   }
+
+  // Show the latest version at the top and next to "Install it". It stays hidden if GitHub doesn't answer.
+  fetch("https://api.github.com/repos/zfleeman/ffmpeg4discord/releases/latest")
+    .then((response) => response.json())
+    .then((release) => {
+      if (!release.tag_name) return;
+      for (const link of document.querySelectorAll(".version")) {
+        link.textContent = release.tag_name;
+        link.hidden = false;
+      }
+    })
+    .catch(() => {});
 
   // Add a Copy button to each command. Without JavaScript, the commands can still be selected by hand.
   for (const box of document.querySelectorAll(".command")) {
