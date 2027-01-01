@@ -36,7 +36,7 @@ You can also download `ff4d` from the [releases page](https://github.com/zfleema
 | Installed with | Update | Uninstall |
 |---|---|---|
 | winget | `winget upgrade zfleeman.ff4d` | `winget uninstall zfleeman.ff4d` |
-| Homebrew | `brew upgrade ff4d` | `brew uninstall ff4d` |
+| Homebrew | `brew update && brew upgrade ff4d` | `brew uninstall ff4d` |
 | The PowerShell script | Run the install command again | `Remove-Item -Recurse "$env:LOCALAPPDATA\Programs\ff4d"` in PowerShell |
 
 On Windows, FFmpeg stays installed. If you don't need it for anything else, run `winget uninstall Gyan.FFmpeg`.

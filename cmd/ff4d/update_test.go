@@ -52,8 +52,8 @@ func TestCheckForUpdate(t *testing.T) {
 
 func TestUpdateCommand(t *testing.T) {
 	tests := []struct{ name, path, want string }{
-		{"Homebrew on a Mac", "/opt/homebrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew upgrade ff4d"},
-		{"Homebrew on Linux", "/home/linuxbrew/.linuxbrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew upgrade ff4d"},
+		{"Homebrew on a Mac", "/opt/homebrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew update && brew upgrade ff4d"},
+		{"Homebrew on Linux", "/home/linuxbrew/.linuxbrew/Cellar/ff4d/1.1.0/bin/ff4d", "brew update && brew upgrade ff4d"},
 		{"winget", `C:\Users\me\AppData\Local\Microsoft\WinGet\Packages\zfleeman.ff4d_Microsoft.Winget.Source_8wekyb3d8bbwe\ff4d.exe`,
 			"winget upgrade zfleeman.ff4d"},
 		{"winget for every user", `C:\Program Files\WinGet\Packages\zfleeman.ff4d_Microsoft.Winget.Source_8wekyb3d8bbwe\ff4d.exe`,

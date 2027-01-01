@@ -79,7 +79,8 @@ func updateCommand() string {
 func updateCommandFor(path string) string {
 	switch {
 	case strings.Contains(path, "/Cellar/ff4d/"):
-		return "brew upgrade ff4d"
+		// By itself, brew upgrade can use a day-old package list that doesn't have the new version yet
+		return "brew update && brew upgrade ff4d"
 	case strings.Contains(path, `\WinGet\Packages\zfleeman.ff4d_`):
 		return "winget upgrade zfleeman.ff4d"
 	default:
